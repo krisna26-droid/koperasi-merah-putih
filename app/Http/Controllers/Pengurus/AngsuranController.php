@@ -23,7 +23,7 @@ class AngsuranController extends Controller
     public function index(): View
     {
         $angsuran = Angsuran::with('pinjaman')->latest()->paginate(10);
-        $pinjamanBerjalan = Pinjaman::with('anggota')
+        $pinjamanBerjalan = Pinjaman::with('anggota')->withCount('angsuran')
             ->where('status', 'Berjalan')
             ->orderBy('id_pinjam', 'asc')
             ->get();

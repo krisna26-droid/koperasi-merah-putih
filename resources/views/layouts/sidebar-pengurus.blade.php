@@ -126,6 +126,10 @@
             <i class="fi fi-rr-settings flex items-center text-sm"></i>
             <span>Pengaturan</span>
         </a>
+        <a href="{{ route('pengurus.settings.system.edit') }}" class="flex items-center space-x-2.5 px-3 py-2 mb-3 text-xs font-medium rounded-xl transition-all {{ request()->routeIs('pengurus.settings.system.*') ? 'bg-emerald-50 text-emerald-700' : 'text-slate-500 hover:bg-slate-50' }}">
+            <i class="fi fi-rr-settings-sliders flex items-center text-sm"></i>
+            <span>Setting Sistem</span>
+        </a>
 
         <div class="flex items-center space-x-3 p-2.5 bg-emerald-50/60 rounded-xl border border-emerald-100/60">
             <div class="w-8 h-8 rounded-lg bg-emerald-200/70 text-emerald-800 flex items-center justify-center font-bold text-xs">

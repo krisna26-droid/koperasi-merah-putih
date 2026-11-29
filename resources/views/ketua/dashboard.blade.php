@@ -65,11 +65,7 @@
                             <div>
                                 <p class="text-xs font-semibold text-slate-400">Total simpanan</p>
                                 <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    @if($totalSimpanan >= 1000000000)
-                                        Rp {{ number_format($totalSimpanan / 1000000000, 2, ',', '.') }} M
-                                    @else
-                                        Rp {{ number_format($totalSimpanan / 1000000, 1, ',', '.') }} Jt
-                                    @endif
+                                    Rp {{ number_format($totalSimpanan, 0, ',', '.') }}
                                 </h3>
                             </div>
                             <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -88,7 +84,7 @@
                             <div>
                                 <p class="text-xs font-semibold text-slate-400">Total pinjaman</p>
                                 <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    Rp {{ number_format($totalPinjaman / 1000000, 1, ',', '.') }} Jt
+                                    Rp {{ number_format($totalPinjaman, 0, ',', '.') }}
                                 </h3>
                             </div>
                             <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -107,7 +103,7 @@
                             <div>
                                 <p class="text-xs font-semibold text-slate-400">Total angsuran</p>
                                 <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    Rp {{ number_format($totalAngsuran / 1000000, 1, ',', '.') }} Jt
+                                    Rp {{ number_format($totalAngsuran, 0, ',', '.') }}
                                 </h3>
                             </div>
                             <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
@@ -150,7 +146,7 @@
                                             </div>
                                         </div>
                                         <div class="text-right">
-                                            <p class="text-sm font-extrabold text-slate-800">Rp {{ number_format($pengajuan->jumlah_pinjam / 1000000, 1, ',', '.') }} Jt</p>
+                                            <p class="text-sm font-extrabold text-slate-800">Rp {{ number_format($pengajuan->jumlah_pinjam, 0, ',', '.') }}</p>
                                             <div class="flex items-center space-x-2 mt-2">
                                                 <form action="{{ route('ketua.pinjaman.approve', $pengajuan->id_pinjam) }}" method="POST">
                                                     @csrf

@@ -179,7 +179,7 @@
                                             <p class="text-[11px] text-slate-400 mt-0.5">{{ $rp->created_at->translatedFormat('d F Y') }}</p>
                                         </div>
                                         <div class="text-right">
-                                            <p class="font-extrabold text-slate-800">Rp {{ number_format($rp->jumlah_pinjam / 1000000, 1, ',', '.') }} Jt</p>
+                                            <p class="font-extrabold text-slate-800">Rp {{ number_format($rp->jumlah_pinjam, 0, ',', '.') }}</p>
                                             <span class="text-[10px] font-bold {{ $rp->status === 'Pengajuan' ? 'text-amber-600' : ($rp->status === 'Berjalan' ? 'text-emerald-600' : 'text-blue-600') }}">
                                                 {{ $rp->status === 'Pengajuan' ? 'Menunggu Persetujuan' : ($rp->status === 'Berjalan' ? 'Aktif' : $rp->status) }}
                                             </span>

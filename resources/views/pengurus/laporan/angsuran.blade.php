@@ -69,6 +69,7 @@
                                     <th class="p-3">Anggota</th>
                                     <th class="p-3 text-right">Pokok (Rp)</th>
                                     <th class="p-3 text-right">Bunga (Rp)</th>
+                                    <th class="p-3 text-right">Denda (Rp)</th>
                                     <th class="p-3 text-right">Total Bayar (Rp)</th>
                                 </tr>
                             </thead>
@@ -76,7 +77,11 @@
                                 @forelse($data as $row)
                                     <tr>
                                         <td class="p-3 font-mono font-bold text-slate-700">{{ $row->id_angsuran }}</td>
-                                        <td class="p-3 font-mono">{{ $row->created_at->format('d/m/Y') }}</td>
+                                        <td class="p-3 font-mono">
+                                            {{ $row->created_at->format('d/m/Y') }}
+                                            <span class="block text-[10px] text-slate-400">Jatuh tempo {{ $row->tanggal_jatuh_tempo?->format('d/m/Y') ?? '-' }}</span>
+                                            @if($row->hari_terlambat > 0)<span class="block text-[10px] font-bold text-rose-600">Terlambat {{ $row->hari_terlambat }} hari</span>@endif
+                                        </td>
                                         <td class="p-3 font-mono">{{ $row->id_pinjam }}</td>
                                         <td class="p-3 font-bold text-slate-800">{{ $row->pinjaman->anggota->nama ?? '-' }}</td>
                                         <td class="p-3 text-right font-mono">{{ number_format($row->bayar_pokok, 0, ',', '.') }}</td>
@@ -84,11 +89,12 @@
                                             {{ number_format($row->bayar_bunga, 0, ',', '.') }}
                                             <span class="block text-[10px] text-slate-400">{{ number_format((float) ($row->pinjaman->bunga_rate ?? 0), 2, ',', '.') }}% / bulan</span>
                                         </td>
+                                        <td class="p-3 text-right font-mono {{ $row->bayar_denda > 0 ? 'font-bold text-rose-600' : '' }}">{{ number_format($row->bayar_denda, 0, ',', '.') }}</td>
                                         <td class="p-3 text-right font-mono font-bold text-emerald-700">{{ number_format($row->total_bayar, 0, ',', '.') }}</td>
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="7" class="p-4 text-center text-slate-400">Tidak ada catatan pembayaran angsuran pada periode ini.</td>
+                                        <td colspan="8" class="p-4 text-center text-slate-400">Tidak ada catatan pembayaran angsuran pada periode ini.</td>
                                     </tr>
                                 @endforelse
                             </tbody>
@@ -97,6 +103,7 @@
                                     <td colspan="4" class="p-3 text-right">TOTAL PENERIMAAN:</td>
                                     <td class="p-3 text-right font-mono">Rp {{ number_format($totalPokok, 0, ',', '.') }}</td>
                                     <td class="p-3 text-right font-mono">Rp {{ number_format($totalBunga, 0, ',', '.') }}</td>
+                                    <td class="p-3 text-right font-mono text-rose-700">Rp {{ number_format($totalDenda, 0, ',', '.') }}</td>
                                     <td class="p-3 text-right font-mono text-emerald-700">Rp {{ number_format($totalBayar, 0, ',', '.') }}</td>
                                 </tr>
                             </tfoot>

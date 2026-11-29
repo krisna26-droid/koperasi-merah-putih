@@ -105,9 +105,10 @@ class LaporanController extends Controller
 
         $totalPokok =$angsuran->sum('bayar_pokok');
         $totalBunga =$angsuran->sum('bayar_bunga');
+        $totalDenda =$angsuran->sum('bayar_denda');
         $totalBayar =$angsuran->sum('total_bayar');
 
-        return view('ketua.laporan.angsuran', compact('angsuran', 'startDate', 'endDate', 'totalPokok', 'totalBunga', 'totalBayar'));
+        return view('ketua.laporan.angsuran', compact('angsuran', 'startDate', 'endDate', 'totalPokok', 'totalBunga', 'totalDenda', 'totalBayar'));
     }
 
     public function jurnalUmum(Request $request): View

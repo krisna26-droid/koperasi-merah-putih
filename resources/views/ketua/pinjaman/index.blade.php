@@ -61,11 +61,7 @@
                         <div>
                             <p class="text-xs font-semibold text-slate-400">Total outstanding</p>
                             <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                @if($totalOutstanding >= 1000000000)
-                                    Rp {{ number_format($totalOutstanding / 1000000000, 2, ',', '.') }} M
-                                @else
-                                    Rp {{ number_format($totalOutstanding / 1000000, 1, ',', '.') }} Jt
-                                @endif
+                                Rp {{ number_format($totalOutstanding, 0, ',', '.') }}
                             </h3>
                         </div>
                         <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">

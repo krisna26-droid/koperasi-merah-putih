@@ -136,10 +136,27 @@ class LoanService
 
             $bayarPokok = min((float) $pinjaman->pokok_per_bulan, (float) $pinjaman->sisa_tagihan);
             $bayarBunga = $pinjaman->bunga_per_bulan;
-            $totalBayar = round($bayarPokok + $bayarBunga, 2);
 
             $lastAngsuranCount = Angsuran::where('id_pinjam', $idPinjam)->count();
             $angsuranKe = $lastAngsuranCount + 1;
+
+            $tanggalDasar = ($pinjaman->approved_at ?? $pinjaman->created_at)->copy();
+            $tanggalJatuhTempo = $tanggalDasar->addMonthsNoOverflow($angsuranKe)->startOfDay();
+            $hariTerlambat = today()->gt($tanggalJatuhTempo)
+                ? (int) $tanggalJatuhTempo->diffInDays(today())
+                : 0;
+            $bayarDenda = 0.00;
+            $jumlahAngsuranPokokDanBunga = round($bayarPokok + $bayarBunga, 2);
+
+            if ($hariTerlambat > 0) {
+                $settings = app(CooperativeIdentity::class)->current();
+                $nilaiDenda = (float) $settings->late_penalty_value;
+                $bayarDenda = $settings->late_penalty_mode === 'persentase'
+                    ? round($jumlahAngsuranPokokDanBunga * ($nilaiDenda / 100), 2)
+                    : round($nilaiDenda, 2);
+            }
+
+            $totalBayar = round($jumlahAngsuranPokokDanBunga + $bayarDenda, 2);
 
             $datePrefix = date('Ymd');
             $lastRecord = Angsuran::where('id_angsuran', 'LIKE', "ANG-{$datePrefix}-%")
@@ -155,8 +172,11 @@ class LoanService
                 'id_pinjam' => $idPinjam,
                 'id_anggota' => $pinjaman->id_anggota,
                 'angsuran_ke' => $angsuranKe,
+                'tanggal_jatuh_tempo' => $tanggalJatuhTempo->toDateString(),
+                'hari_terlambat' => $hariTerlambat,
                 'bayar_pokok' => $bayarPokok,
                 'bayar_bunga' => $bayarBunga,
+                'bayar_denda' => $bayarDenda,
                 'total_bayar' => $totalBayar,
                 'is_jurnaled' => false,
                 'created_by' => Auth::check() ? Auth::user()->username : 'system',
@@ -179,12 +199,20 @@ class LoanService
             if ($bayarBunga > 0) {
                 $journalDetails[] = ['kode_akun' => '401', 'posisi' => 'Kredit', 'nominal' => $bayarBunga];
             }
+            if ($bayarDenda > 0) {
+                $journalDetails[] = ['kode_akun' => '403', 'posisi' => 'Kredit', 'nominal' => $bayarDenda];
+            }
+
+            $keterangan = "Angsuran ke-{$angsuranKe} Pinjaman {$idPinjam} a.n {$pinjaman->anggota->nama}";
+            if ($bayarDenda > 0) {
+                $keterangan .= " dengan denda keterlambatan {$hariTerlambat} hari";
+            }
 
             $this->accountingService->createJournalEntry(
                 now()->format('Y-m-d'),
                 $angsuran->id_angsuran,
                 'Angsuran',
-                "Angsuran ke-{$angsuranKe} Pinjaman {$idPinjam} a.n {$pinjaman->anggota->nama}",
+                $keterangan,
                 $journalDetails
             );
 

@@ -88,11 +88,7 @@
                         </div>
                         <div class="mt-2">
                             <h3 class="text-2xl font-extrabold text-slate-800">
-                                @if($angsuranHariIni >= 1000000)
-                                    Rp {{ number_format($angsuranHariIni / 1000000, 2, ',', '.') }} Jt
-                                @else
-                                    Rp {{ number_format($angsuranHariIni, 0, ',', '.') }}
-                                @endif
+                                Rp {{ number_format($angsuranHariIni, 0, ',', '.') }}
                             </h3>
                             <p class="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center space-x-1">
                                 <i class="fi fi-rr-arrow-trend-up text-[10px]"></i>
@@ -340,9 +336,7 @@
                             font: { family: 'Plus Jakarta Sans', size: 10 },
                             color: '#94a3b8',
                             callback: function(value) {
-                                if (value >= 1000000000) return 'Rp ' + (value / 1000000000) + ' M';
-                                if (value >= 1000000) return 'Rp ' + (value / 1000000) + ' Jt';
-                                return 'Rp ' + value;
+                                return 'Rp ' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(value);
                             }
                         }
                     }

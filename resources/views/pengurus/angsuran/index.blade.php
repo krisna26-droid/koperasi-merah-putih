@@ -47,7 +47,7 @@
                         </div>
                         <div>
                             <h3 class="text-sm font-extrabold text-slate-800">Form Pembayaran Angsuran</h3>
-                            <p class="text-xs text-slate-400">Pilih nomor pinjaman berstatus berjalan untuk memproses angsuran bulanan.</p>
+                            <p class="text-xs text-slate-400">Pilih pinjaman berjalan untuk melihat tanggal jatuh tempo dan denda sebelum angsuran dibayar.</p>
                         </div>
                     </div>
 
@@ -59,11 +59,18 @@
                                 <select id="select_pinjam" name="id_pinjam" class="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 font-medium text-slate-800 transition" required>
                                     <option value="" data-pokok="0" data-bunga="0" data-sisa="0" data-total="0">-- Pilih Pinjaman Aktif --</option>
                                     @foreach($pinjamanBerjalan as $item)
+                                        @php
+                                            $dueDateAnchor = ($item->approved_at ?? $item->created_at)->copy();
+                                            $nextDueDate = $dueDateAnchor->addMonthsNoOverflow(($item->angsuran_count ?? 0) + 1)->startOfDay();
+                                        @endphp
                                         <option value="{{ $item->id_pinjam }}" 
                                             data-pokok="{{ $item->pokok_per_bulan }}" 
                                             data-bunga="{{ $item->bunga_per_bulan }}" 
                                             data-rate="{{ $item->bunga_rate }}"
                                             data-sisa="{{ $item->sisa_tagihan }}"
+                                            data-due-date="{{ $nextDueDate->toDateString() }}"
+                                            data-penalty-mode="{{ $cooperativeSettings->late_penalty_mode }}"
+                                            data-penalty-value="{{ $cooperativeSettings->late_penalty_value }}"
                                             data-total="{{ $item->pokok_per_bulan + $item->bunga_per_bulan }}"
                                             {{ old('id_pinjam') === $item->id_pinjam ? 'selected' : '' }}>
                                             {{ $item->id_pinjam }} - {{ $item->anggota->nama ?? $item->id_anggota }} (Bunga {{ number_format((float) $item->bunga_rate, 2, ',', '.') }}%/bln · Sisa Pokok: Rp {{ number_format($item->sisa_tagihan, 0, ',', '.') }})
@@ -83,7 +90,15 @@
                             </div>
                         </div>
 
-                        <div class="p-4 bg-slate-50 rounded-xl border border-slate-100 grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
+                        <div class="p-4 bg-slate-50 rounded-xl border border-slate-100 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 text-xs">
+                            <div>
+                                <span class="text-slate-400 block text-[11px]">Jatuh tempo:</span>
+                                <span id="preview_jatuh_tempo" class="font-bold text-slate-800 text-xs">-</span>
+                            </div>
+                            <div>
+                                <span class="text-slate-400 block text-[11px]">Terlambat:</span>
+                                <span id="preview_terlambat" class="font-bold text-slate-800 text-xs">0 hari</span>
+                            </div>
                             <div>
                                 <span class="text-slate-400 block text-[11px]">Sisa Kewajiban Pokok:</span>
                                 <span id="preview_sisa" class="font-bold text-slate-800 text-xs">Rp 0</span>
@@ -97,7 +112,11 @@
                                 <span id="preview_bunga" class="font-bold text-slate-800 text-xs">Rp 0</span>
                             </div>
                             <div>
-                                <span class="text-slate-400 block text-[11px]">Total Tagihan Bulanan:</span>
+                                <span class="text-slate-400 block text-[11px]">Denda keterlambatan:</span>
+                                <span id="preview_denda" class="font-bold text-slate-800 text-xs">Rp 0</span>
+                            </div>
+                            <div>
+                                <span class="text-slate-400 block text-[11px]">Total tagihan:</span>
                                 <span id="preview_total" class="font-extrabold text-emerald-600 text-sm">Rp 0</span>
                             </div>
                         </div>
@@ -120,8 +139,11 @@
                                     <th class="py-3.5 px-5">ID Angsuran</th>
                                     <th class="py-3.5 px-5">ID Pinjam</th>
                                     <th class="py-3.5 px-5">Angsuran Ke</th>
+                                    <th class="py-3.5 px-5">Jatuh Tempo</th>
+                                    <th class="py-3.5 px-5 text-right">Terlambat</th>
                                     <th class="py-3.5 px-5">Porsi Pokok</th>
                                     <th class="py-3.5 px-5">Porsi Bunga</th>
+                                    <th class="py-3.5 px-5">Denda</th>
                                     <th class="py-3.5 px-5">Total Pembayaran</th>
                                     <th class="py-3.5 px-5 text-right">Status Jurnal</th>
                                 </tr>
@@ -140,12 +162,17 @@
                                                 Ke-{{ $item->angsuran_ke }}
                                             </span>
                                         </td>
+                                        <td class="py-3.5 px-5 text-slate-600">{{ $item->tanggal_jatuh_tempo?->translatedFormat('d M Y') ?? '-' }}</td>
+                                        <td class="py-3.5 px-5 text-right {{ $item->hari_terlambat > 0 ? 'font-bold text-rose-600' : 'text-slate-500' }}">{{ $item->hari_terlambat }} hari</td>
                                         <td class="py-3.5 px-5 text-slate-700 font-medium">
                                             Rp {{ number_format($item->bayar_pokok, 0, ',', '.') }}
                                         </td>
                                         <td class="py-3.5 px-5 text-slate-500">
                                             Rp {{ number_format($item->bayar_bunga, 0, ',', '.') }}
                                             <span class="block text-[10px] text-slate-400">{{ number_format((float) ($item->pinjaman->bunga_rate ?? 0), 2, ',', '.') }}% / bulan</span>
+                                        </td>
+                                        <td class="py-3.5 px-5 {{ $item->bayar_denda > 0 ? 'font-bold text-rose-600' : 'text-slate-500' }}">
+                                            Rp {{ number_format($item->bayar_denda, 0, ',', '.') }}
                                         </td>
                                         <td class="py-3.5 px-5 font-extrabold text-emerald-700">
                                             Rp {{ number_format($item->total_bayar, 0, ',', '.') }}
@@ -158,7 +185,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="7" class="py-8 text-center text-xs text-slate-400">
+                                        <td colspan="10" class="py-8 text-center text-xs text-slate-400">
                                             Belum ada riwayat pembayaran angsuran.
                                         </td>
                                     </tr>
@@ -184,6 +211,9 @@
         const previewBunga = document.getElementById('preview_bunga');
         const previewTotal = document.getElementById('preview_total');
         const previewBungaRate = document.getElementById('preview_bunga_rate');
+        const previewJatuhTempo = document.getElementById('preview_jatuh_tempo');
+        const previewTerlambat = document.getElementById('preview_terlambat');
+        const previewDenda = document.getElementById('preview_denda');
 
         function formatRupiah(num) {
             return 'Rp ' + Math.round(num).toLocaleString('id-ID');
@@ -191,17 +221,33 @@
 
         function updatePreview() {
             const selected = selectPinjam.options[selectPinjam.selectedIndex];
-            const pokok = parseFloat(selected.getAttribute('data-pokok')) || 0;
+            const pokokTerjadwal = parseFloat(selected.getAttribute('data-pokok')) || 0;
             const bunga = parseFloat(selected.getAttribute('data-bunga')) || 0;
             const rate = parseFloat(selected.getAttribute('data-rate')) || 0;
             const sisa = parseFloat(selected.getAttribute('data-sisa')) || 0;
-            const total = parseFloat(selected.getAttribute('data-total')) || 0;
+            const pokok = Math.min(pokokTerjadwal, sisa);
+            const dueDateValue = selected.getAttribute('data-due-date');
+            const penaltyMode = selected.getAttribute('data-penalty-mode');
+            const penaltyValue = parseFloat(selected.getAttribute('data-penalty-value')) || 0;
+            const dueDate = dueDateValue ? new Date(dueDateValue + 'T00:00:00') : null;
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const daysLate = dueDate && today > dueDate ? Math.floor((today - dueDate) / 86400000) : 0;
+            const lateFee = daysLate > 0
+                ? (penaltyMode === 'persentase' ? Math.round((pokok + bunga) * penaltyValue / 100) : penaltyValue)
+                : 0;
+            const total = pokok + bunga + lateFee;
 
             previewSisa.innerText = formatRupiah(sisa);
             previewPokok.innerText = formatRupiah(pokok);
             previewBunga.innerText = formatRupiah(bunga);
             previewTotal.innerText = formatRupiah(total);
             previewBungaRate.innerText = rate.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            previewJatuhTempo.innerText = dueDate ? dueDate.toLocaleDateString('id-ID') : '-';
+            previewTerlambat.innerText = daysLate + ' hari';
+            previewTerlambat.className = 'font-bold text-xs ' + (daysLate > 0 ? 'text-rose-600' : 'text-slate-800');
+            previewDenda.innerText = formatRupiah(lateFee);
+            previewDenda.className = 'font-bold text-xs ' + (lateFee > 0 ? 'text-rose-600' : 'text-slate-800');
         }
 
         selectPinjam.addEventListener('change', updatePreview);

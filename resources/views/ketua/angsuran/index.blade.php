@@ -48,11 +48,7 @@
                         <div>
                             <p class="text-xs font-semibold text-slate-400">Total terkumpul</p>
                             <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                @if($totalTerkumpul >= 1000000000)
-                                    Rp {{ number_format($totalTerkumpul / 1000000000, 2, ',', '.') }} M
-                                @else
-                                    Rp {{ number_format($totalTerkumpul / 1000000, 1, ',', '.') }} Jt
-                                @endif
+                                Rp {{ number_format($totalTerkumpul, 0, ',', '.') }}
                             </h3>
                         </div>
                         <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -65,11 +61,7 @@
                         <div>
                             <p class="text-xs font-semibold text-slate-400">Outstanding</p>
                             <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                @if($outstanding >= 1000000000)
-                                    Rp {{ number_format($outstanding / 1000000000, 2, ',', '.') }} M
-                                @else
-                                    Rp {{ number_format($outstanding / 1000000, 1, ',', '.') }} Jt
-                                @endif
+                                Rp {{ number_format($outstanding, 0, ',', '.') }}
                             </h3>
                         </div>
                         <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -111,12 +103,13 @@
                         <table class="w-full text-left border-collapse">
                             <thead>
                                 <tr class="border-b border-slate-100 bg-slate-50/50 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                                    <th class="py-3.5 px-6">Tanggal</th>
+                                    <th class="py-3.5 px-6">Tanggal bayar / jatuh tempo</th>
                                     <th class="py-3.5 px-6">No. Angsuran</th>
                                     <th class="py-3.5 px-6">Anggota</th>
                                     <th class="py-3.5 px-6">Pinjaman</th>
                                     <th class="py-3.5 px-6">Pokok</th>
                                     <th class="py-3.5 px-6">Bunga</th>
+                                    <th class="py-3.5 px-6">Denda</th>
                                     <th class="py-3.5 px-6">Total Bayar</th>
                                     <th class="py-3.5 px-6">Sisa</th>
                                     <th class="py-3.5 px-6 text-center">Status</th>
@@ -127,6 +120,10 @@
                                     <tr class="hover:bg-slate-50/60 transition">
                                         <td class="py-4 px-6 text-slate-600 font-medium">
                                             {{ $item->created_at->translatedFormat('d F Y') }}
+                                            <span class="block text-[10px] text-slate-400">Jatuh tempo {{ $item->tanggal_jatuh_tempo?->translatedFormat('d M Y') ?? '-' }}</span>
+                                            @if($item->hari_terlambat > 0)
+                                                <span class="block text-[10px] font-bold text-rose-600">Terlambat {{ $item->hari_terlambat }} hari</span>
+                                            @endif
                                         </td>
                                         <td class="py-4 px-6 text-slate-400 font-medium">
                                             {{ $item->id_angsuran }}
@@ -144,6 +141,9 @@
                                             Rp {{ number_format($item->bayar_bunga, 0, ',', '.') }}
                                             <span class="block text-[10px] text-slate-400">{{ number_format((float) ($item->pinjaman->bunga_rate ?? 0), 2, ',', '.') }}% / bulan</span>
                                         </td>
+                                        <td class="py-4 px-6 {{ $item->bayar_denda > 0 ? 'font-bold text-rose-600' : 'text-slate-600' }}">
+                                            Rp {{ number_format($item->bayar_denda, 0, ',', '.') }}
+                                        </td>
                                         <td class="py-4 px-6 font-bold text-slate-800">
                                             Rp {{ number_format($item->total_bayar, 0, ',', '.') }}
                                         </td>
@@ -158,7 +158,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="9" class="py-8 text-center text-slate-400">
+                                        <td colspan="10" class="py-8 text-center text-slate-400">
                                             Tidak ada riwayat transaksi angsuran.
                                         </td>
                                     </tr>

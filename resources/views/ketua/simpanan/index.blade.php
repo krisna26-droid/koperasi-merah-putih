@@ -49,11 +49,7 @@
                             <div>
                                 <p class="text-xs font-semibold text-slate-400">Total simpanan</p>
                                 <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    @if($totalSimpanan >= 1000000000)
-                                        Rp {{ number_format($totalSimpanan / 1000000000, 2, ',', '.') }} M
-                                    @else
-                                        Rp {{ number_format($totalSimpanan / 1000000, 1, ',', '.') }} Jt
-                                    @endif
+                                    Rp {{ number_format($totalSimpanan, 0, ',', '.') }}
                                 </h3>
                             </div>
                             <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -72,7 +68,7 @@
                             <div>
                                 <p class="text-xs font-semibold text-slate-400">Simpanan pokok</p>
                                 <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    Rp {{ number_format($simpananPokok / 1000000, 1, ',', '.') }} Jt
+                                    Rp {{ number_format($simpananPokok, 0, ',', '.') }}
                                 </h3>
                             </div>
                             <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -91,7 +87,7 @@
                             <div>
                                 <p class="text-xs font-semibold text-slate-400">Simpanan wajib</p>
                                 <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    Rp {{ number_format($simpananWajib / 1000000, 1, ',', '.') }} Jt
+                                    Rp {{ number_format($simpananWajib, 0, ',', '.') }}
                                 </h3>
                             </div>
                             <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -110,7 +106,7 @@
                             <div>
                                 <p class="text-xs font-semibold text-slate-400">Simpanan sukarela</p>
                                 <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    Rp {{ number_format($simpananSukarela / 1000000, 1, ',', '.') }} Jt
+                                    Rp {{ number_format($simpananSukarela, 0, ',', '.') }}
                                 </h3>
                             </div>
                             <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">

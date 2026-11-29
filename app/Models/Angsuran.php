@@ -20,8 +20,11 @@ class Angsuran extends Model
         'id_pinjam',
         'id_anggota',
         'angsuran_ke',
+        'tanggal_jatuh_tempo',
+        'hari_terlambat',
         'bayar_pokok',
         'bayar_bunga',
+        'bayar_denda',
         'total_bayar',
         'is_jurnaled',
         'created_by',
@@ -29,8 +32,11 @@ class Angsuran extends Model
 
     protected $casts = [
         'angsuran_ke' => 'integer',
+        'tanggal_jatuh_tempo' => 'date',
+        'hari_terlambat' => 'integer',
         'bayar_pokok' => 'decimal:2',
         'bayar_bunga' => 'decimal:2',
+        'bayar_denda' => 'decimal:2',
         'total_bayar' => 'decimal:2',
         'is_jurnaled' => 'boolean',
     ];

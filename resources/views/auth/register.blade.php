@@ -71,11 +71,7 @@
                             $totalAset = \App\Models\Simpanan::sum('nominal') + \App\Models\Pinjaman::where('status', 'Berjalan')->sum('sisa_tagihan');
                         @endphp
                         <h3 class="text-2xl lg:text-3xl font-extrabold text-white">
-                            @if($totalAset >= 1000000000)
-                                Rp {{ number_format($totalAset / 1000000000, 2, ',', '.') }} M
-                            @else
-                                Rp {{ number_format($totalAset / 1000000, 1, ',', '.') }} Jt
-                            @endif
+                            Rp {{ number_format($totalAset, 0, ',', '.') }}
                         </h3>
                         <p class="text-xs text-slate-400 mt-1 font-medium">Total aset</p>
                     </div>

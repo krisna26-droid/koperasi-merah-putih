@@ -20,6 +20,7 @@ class CoaSeeder extends Seeder
             ['kode_akun' => '303', 'nama_akun' => 'Simpanan Sukarela', 'saldo_normal' => 'Kredit'],
             ['kode_akun' => '401', 'nama_akun' => 'Pendapatan Bunga Pinjaman', 'saldo_normal' => 'Kredit'],
             ['kode_akun' => '402', 'nama_akun' => 'Pendapatan Provisi', 'saldo_normal' => 'Kredit'],
+            ['kode_akun' => '403', 'nama_akun' => 'Pendapatan Denda Keterlambatan', 'saldo_normal' => 'Kredit'],
             ['kode_akun' => '501', 'nama_akun' => 'Beban Operasional Kantor', 'saldo_normal' => 'Debit'],
         ];
 

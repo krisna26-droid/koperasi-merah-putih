@@ -16,7 +16,19 @@ class AngsuranController extends Controller
         $angsuranHariIni = Angsuran::whereDate('created_at', now()->format('Y-m-d'))->count();
         $totalTerkumpul = Angsuran::sum('total_bayar');
         $outstanding = Pinjaman::where('status', 'Berjalan')->sum('sisa_tagihan');
-        $pembayaranTerlambat = 0; // Default 0 jika skema belum menggunakan fitur jatuh tempo (due date)
+        $hariIni = today();
+        $pembayaranTerlambat = Pinjaman::where('status', 'Berjalan')
+            ->withCount('angsuran')
+            ->get()
+            ->filter(function (Pinjaman $pinjaman) use ($hariIni): bool {
+                $tanggalDasar = ($pinjaman->approved_at ?? $pinjaman->created_at)->copy();
+                $tanggalJatuhTempo = $tanggalDasar
+                    ->addMonthsNoOverflow(($pinjaman->angsuran_count ?? 0) + 1)
+                    ->startOfDay();
+
+                return $tanggalJatuhTempo->lt($hariIni);
+            })
+            ->count();
 
         // 2. Query Daftar Angsuran
         $query = Angsuran::with(['anggota', 'pinjaman']);

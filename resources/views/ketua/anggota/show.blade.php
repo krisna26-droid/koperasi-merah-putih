@@ -78,13 +78,7 @@
                             <div>
                                 <p class="text-xs font-semibold text-slate-400">Total simpanan</p>
                                 <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    @if($totalSimpanan >= 1000000000)
-                                        Rp {{ number_format($totalSimpanan / 1000000000, 2, ',', '.') }} M
-                                    @elseif($totalSimpanan >= 1000000)
-                                        Rp {{ number_format($totalSimpanan / 1000000, 1, ',', '.') }} Jt
-                                    @else
-                                        Rp {{ number_format($totalSimpanan, 0, ',', '.') }}
-                                    @endif
+                                    Rp {{ number_format($totalSimpanan, 0, ',', '.') }}
                                 </h3>
                             </div>
                             <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -96,13 +90,7 @@
                             <div>
                                 <p class="text-xs font-semibold text-slate-400">Sisa pinjaman</p>
                                 <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    @if($sisaPinjaman >= 1000000000)
-                                        Rp {{ number_format($sisaPinjaman / 1000000000, 2, ',', '.') }} M
-                                    @elseif($sisaPinjaman >= 1000000)
-                                        Rp {{ number_format($sisaPinjaman / 1000000, 1, ',', '.') }} Jt
-                                    @else
-                                        Rp {{ number_format($sisaPinjaman, 0, ',', '.') }}
-                                    @endif
+                                    Rp {{ number_format($sisaPinjaman, 0, ',', '.') }}
                                 </h3>
                             </div>
                             <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -114,13 +102,7 @@
                             <div>
                                 <p class="text-xs font-semibold text-slate-400">Total angsuran</p>
                                 <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    @if($totalAngsuran >= 1000000000)
-                                        Rp {{ number_format($totalAngsuran / 1000000000, 2, ',', '.') }} M
-                                    @elseif($totalAngsuran >= 1000000)
-                                        Rp {{ number_format($totalAngsuran / 1000000, 1, ',', '.') }} Jt
-                                    @else
-                                        Rp {{ number_format($totalAngsuran, 0, ',', '.') }}
-                                    @endif
+                                    Rp {{ number_format($totalAngsuran, 0, ',', '.') }}
                                 </h3>
                             </div>
                             <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -305,6 +287,7 @@
                                             <th class="py-3.5 px-6">No. Pinjaman</th>
                                             <th class="py-3.5 px-6">Pokok</th>
                                             <th class="py-3.5 px-6">Bunga</th>
+                                            <th class="py-3.5 px-6">Denda</th>
                                             <th class="py-3.5 px-6">Total Bayar</th>
                                             <th class="py-3.5 px-6 text-center">Status</th>
                                         </tr>
@@ -312,7 +295,11 @@
                                     <tbody class="divide-y divide-slate-100 text-xs">
                                         @foreach($angsuranList as $angsuran)
                                             <tr class="hover:bg-slate-50/60 transition">
-                                                <td class="py-4 px-6 text-slate-600 font-medium">{{ $angsuran->created_at->translatedFormat('d F Y') }}</td>
+                                                <td class="py-4 px-6 text-slate-600 font-medium">
+                                                    {{ $angsuran->created_at->translatedFormat('d F Y') }}
+                                                    <span class="block text-[10px] text-slate-400">Jatuh tempo {{ $angsuran->tanggal_jatuh_tempo?->translatedFormat('d M Y') ?? '-' }}</span>
+                                                    @if($angsuran->hari_terlambat > 0)<span class="block text-[10px] font-bold text-rose-600">Terlambat {{ $angsuran->hari_terlambat }} hari</span>@endif
+                                                </td>
                                                 <td class="py-4 px-6 font-semibold text-slate-700">{{ $angsuran->id_angsuran }}</td>
                                                 <td class="py-4 px-6 text-slate-500 font-medium">{{ $angsuran->id_pinjam }}</td>
                                                 <td class="py-4 px-6 text-slate-600">Rp {{ number_format($angsuran->bayar_pokok, 0, ',', '.') }}</td>
@@ -320,6 +307,7 @@
                                                     Rp {{ number_format($angsuran->bayar_bunga, 0, ',', '.') }}
                                                     <span class="block text-[10px] text-slate-400">{{ number_format((float) ($angsuran->pinjaman->bunga_rate ?? 0), 2, ',', '.') }}% / bulan</span>
                                                 </td>
+                                                <td class="py-4 px-6 {{ $angsuran->bayar_denda > 0 ? 'font-bold text-rose-600' : 'text-slate-600' }}">Rp {{ number_format($angsuran->bayar_denda, 0, ',', '.') }}</td>
                                                 <td class="py-4 px-6 font-bold text-slate-800">Rp {{ number_format($angsuran->total_bayar, 0, ',', '.') }}</td>
                                                 <td class="py-4 px-6 text-center">
                                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">

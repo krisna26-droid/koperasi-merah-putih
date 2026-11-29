@@ -137,10 +137,12 @@ class ReportExportService
 
         return [
             'title' => $this->periodTitle('Laporan Angsuran', $request),
-            'headers' => ['ID Angsuran', 'Tanggal Bayar', 'ID Pinjaman', 'ID Anggota', 'Nama Anggota', 'Angsuran Ke', 'Pokok (Rp)', 'Tarif Bunga (%/bulan)', 'Bunga (Rp)', 'Total Bayar (Rp)', 'Status Jurnal', 'Dicatat oleh'],
+            'headers' => ['ID Angsuran', 'Tanggal Bayar', 'Tanggal Jatuh Tempo', 'Hari Terlambat', 'ID Pinjaman', 'ID Anggota', 'Nama Anggota', 'Angsuran Ke', 'Pokok (Rp)', 'Tarif Bunga (%/bulan)', 'Bunga (Rp)', 'Denda (Rp)', 'Total Bayar (Rp)', 'Status Jurnal', 'Dicatat oleh'],
             'rows' => $query->latest('created_at')->get()->map(fn (Angsuran $item) => [
                 $item->id_angsuran,
                 $item->created_at?->format('Y-m-d'),
+                $item->tanggal_jatuh_tempo?->format('Y-m-d'),
+                (int) $item->hari_terlambat,
                 $item->id_pinjam,
                 $item->id_anggota,
                 $item->anggota?->nama,
@@ -148,6 +150,7 @@ class ReportExportService
                 (float) $item->bayar_pokok,
                 (float) ($item->pinjaman?->bunga_rate ?? 0),
                 (float) $item->bayar_bunga,
+                (float) $item->bayar_denda,
                 (float) $item->total_bayar,
                 $item->is_jurnaled ? 'Terjurnal' : 'Belum dijurnal',
                 $item->creator?->name ?? $item->created_by,

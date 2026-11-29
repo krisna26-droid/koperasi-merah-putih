@@ -16,6 +16,7 @@ use App\Http\Controllers\Pengurus\BukuBesarController;
 use App\Http\Controllers\Pengurus\JurnalController;
 use App\Http\Controllers\Pengurus\PinjamanController;
 use App\Http\Controllers\Pengurus\SimpananController;
+use App\Http\Controllers\Pengurus\SystemSettingController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\ActivityLogController;
@@ -57,6 +58,8 @@ Route::middleware(['auth', 'role:Admin'])->prefix('pengurus')->name('pengurus.')
     Route::get('/export/{report}/{format}', ExportController::class)->name('export');
     Route::get('/log-aktivitas', [ActivityLogController::class, 'index'])->name('activity-logs.index');
     Route::get('/dashboard', [PengurusDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/pengaturan-sistem', [SystemSettingController::class, 'edit'])->name('settings.system.edit');
+    Route::put('/pengaturan-sistem', [SystemSettingController::class, 'update'])->name('settings.system.update');
 
     // Modul Operasional Pengurus
     Route::resource('anggota', AnggotaController::class)->only(['index', 'store']);
