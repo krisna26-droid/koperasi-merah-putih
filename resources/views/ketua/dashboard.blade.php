@@ -47,8 +47,13 @@
     <x-stat-group class="mb-6">
         <x-stat label="Saldo simpanan anggota" icon="wallet" :value="Format::rupiah($portfolio['saldo_simpanan'])" :href="route('ketua.simpanan.index')" />
         <x-stat label="Sisa pokok pinjaman" icon="banknote" :value="Format::rupiah($portfolio['outstanding'])" :hint="$portfolio['pinjaman_berjalan'].' pinjaman berjalan'" :href="route('ketua.pinjaman.index', ['status' => 'Berjalan'])" />
-        <x-stat label="SHU tahun berjalan" icon="chart" :value="Format::rupiah($shu['shu_bersih'])" :tone="$shu['shu_bersih'] < 0 ? 'danger' : 'brand'"
-                :hint="'Pendapatan '.Format::rupiah($shu['total_pendapatan']).' · beban '.Format::rupiah($shu['total_beban'])" :href="route('ketua.laba-rugi')" />
+        @if ($shu)
+            <x-stat label="SHU tahun berjalan" icon="chart" :value="Format::rupiah($shu['shu_bersih'])" :tone="$shu['shu_bersih'] < 0 ? 'danger' : 'brand'"
+                    :hint="'Pendapatan '.Format::rupiah($shu['total_pendapatan']).' · beban '.Format::rupiah($shu['total_beban'])" :href="route('ketua.laba-rugi')" />
+        @else
+            <x-stat label="Angsuran diterima bulan ini" icon="receipt" :value="Format::rupiah($angsuranBulanIni)"
+                    :hint="$jumlahAngsuranBulanIni.' pembayaran · '.now()->translatedFormat('F Y')" :href="route('ketua.angsuran.index')" />
+        @endif
         <x-stat label="Anggota aktif" icon="users" :value="number_format($portfolio['anggota_aktif'], 0, ',', '.')" :hint="'+'.$portfolio['anggota_baru_bulan_ini'].' bulan ini · '.$portfolio['anggota_total'].' terdaftar'" :href="route('ketua.anggota.index')" />
     </x-stat-group>
 

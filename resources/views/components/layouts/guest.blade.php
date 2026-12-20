@@ -40,7 +40,7 @@
             <ul class="mt-6 space-y-3 text-sm">
                 <li class="flex gap-3"><x-icon name="check" class="mt-0.5 h-4 w-4 shrink-0 text-accent-400" /> Setoran, pinjaman, dan angsuran tercatat langsung ke jurnal umum.</li>
                 <li class="flex gap-3"><x-icon name="check" class="mt-0.5 h-4 w-4 shrink-0 text-accent-400" /> Persetujuan pinjaman oleh Ketua dengan jejak audit lengkap.</li>
-                <li class="flex gap-3"><x-icon name="check" class="mt-0.5 h-4 w-4 shrink-0 text-accent-400" /> Neraca saldo, buku besar, dan laporan SHU siap cetak.</li>
+                <li class="flex gap-3"><x-icon name="check" class="mt-0.5 h-4 w-4 shrink-0 text-accent-400" /> Jurnal umum, buku besar, dan laporan transaksi siap dicetak.</li>
             </ul>
         </div>
 

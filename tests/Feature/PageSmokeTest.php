@@ -48,8 +48,6 @@ class PageSmokeTest extends TestCase
             route('pengurus.buku-besar.index', ['kode_akun' => '103', 'month' => 10, 'year' => 2026]),
             route('pengurus.rekening-koran.index'),
             route('pengurus.rekening-koran.index', ['id_anggota' => $anggota->id_anggota]),
-            route('pengurus.neraca-saldo.index'),
-            route('pengurus.laba-rugi.index'),
             route('pengurus.coa.index'),
             route('pengurus.laporan.index'),
             route('pengurus.laporan.anggota'),
@@ -92,8 +90,6 @@ class PageSmokeTest extends TestCase
             route('ketua.laporan.jurnal', ['search' => 'Setoran']),
             route('ketua.laporan.buku-besar'),
             route('ketua.rekening-koran', ['id_anggota' => $pinjaman->id_anggota]),
-            route('ketua.neraca-saldo'),
-            route('ketua.laba-rugi'),
             route('ketua.activity-logs.index'),
             route('ketua.settings.identity.edit'),
             route('ketua.users.index'),
@@ -111,7 +107,7 @@ class PageSmokeTest extends TestCase
     {
         $admin = User::query()->findOrFail('pengurus');
 
-        foreach (['anggota', 'simpanan', 'pinjaman', 'angsuran', 'jurnal', 'buku-besar', 'neraca-saldo', 'laba-rugi'] as $report) {
+        foreach (['anggota', 'simpanan', 'pinjaman', 'angsuran', 'jurnal', 'buku-besar'] as $report) {
             foreach (['csv', 'xlsx', 'pdf'] as $format) {
                 $response = $this->actingAs($admin)->get(route('pengurus.export', ['report' => $report, 'format' => $format, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']));
                 $response->assertOk();

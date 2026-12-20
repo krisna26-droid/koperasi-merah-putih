@@ -18,6 +18,10 @@ class ReportExportService
     /** @return array{title: string, headers: list<string>, rows: list<list<mixed>>} */
     public function make(string $report, Request $request): array
     {
+        // Laporan fitur opsional yang dimatikan tidak dapat diunduh.
+        $feature = ['neraca-saldo' => 'neraca_saldo', 'laba-rugi' => 'laba_rugi'][$report] ?? null;
+        abort_unless($feature === null || config("koperasi.fitur.{$feature}"), 404, 'Jenis laporan tidak tersedia untuk ekspor.');
+
         return match ($report) {
             'anggota' => $this->anggota($request),
             'simpanan' => $this->simpanan($request),

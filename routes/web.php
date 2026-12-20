@@ -89,8 +89,13 @@ Route::middleware(['auth', 'role:Admin'])->prefix('pengurus')->name('pengurus.')
     Route::post('/jurnal/{id}/reversal', [JurnalController::class, 'reversal'])->name('jurnal.reversal');
     Route::get('/buku-besar', [AkuntansiController::class, 'bukuBesar'])->name('buku-besar.index');
     Route::get('/rekening-koran', RekeningKoranController::class)->name('rekening-koran.index');
-    Route::get('/neraca-saldo', [AkuntansiController::class, 'neracaSaldo'])->name('neraca-saldo.index');
-    Route::get('/laba-rugi', [AkuntansiController::class, 'labaRugi'])->name('laba-rugi.index');
+    // Neraca saldo & laba rugi (SHU) di luar lingkup proposal: hanya aktif bila diaktifkan di config/koperasi.php.
+    if (config('koperasi.fitur.neraca_saldo')) {
+        Route::get('/neraca-saldo', [AkuntansiController::class, 'neracaSaldo'])->name('neraca-saldo.index');
+    }
+    if (config('koperasi.fitur.laba_rugi')) {
+        Route::get('/laba-rugi', [AkuntansiController::class, 'labaRugi'])->name('laba-rugi.index');
+    }
 
     Route::get('/master-akun', [CoaController::class, 'index'])->name('coa.index');
     Route::post('/master-akun', [CoaController::class, 'store'])->name('coa.store');
@@ -152,8 +157,12 @@ Route::middleware(['auth', 'role:Ketua'])->prefix('ketua')->name('ketua.')->grou
         Route::get('/buku-besar', [AkuntansiController::class, 'bukuBesar'])->name('buku-besar');
     });
     Route::get('/rekening-koran', RekeningKoranController::class)->name('rekening-koran');
-    Route::get('/neraca-saldo', [AkuntansiController::class, 'neracaSaldo'])->name('neraca-saldo');
-    Route::get('/laba-rugi', [AkuntansiController::class, 'labaRugi'])->name('laba-rugi');
+    if (config('koperasi.fitur.neraca_saldo')) {
+        Route::get('/neraca-saldo', [AkuntansiController::class, 'neracaSaldo'])->name('neraca-saldo');
+    }
+    if (config('koperasi.fitur.laba_rugi')) {
+        Route::get('/laba-rugi', [AkuntansiController::class, 'labaRugi'])->name('laba-rugi');
+    }
     Route::get('/export/{report}/{format}', ExportController::class)->middleware('throttle:30,1')->name('export');
     Route::get('/log-aktivitas', [ActivityLogController::class, 'index'])->name('activity-logs.index');
 
