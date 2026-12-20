@@ -16,7 +16,22 @@ final class Navigation
      */
     public static function for(User $user): array
     {
-        return $user->isKetua() ? self::ketua() : self::pengurus();
+        $menu = $user->isKetua() ? self::ketua() : self::pengurus();
+
+        // Sembunyikan menu fitur yang dinonaktifkan (lihat config/koperasi.php).
+        return array_values(array_filter(array_map(function (array $group) {
+            $group['items'] = array_values(array_filter($group['items'], fn (array $item) => self::enabled($item['feature'] ?? null)));
+
+            return $group;
+        }, $menu), fn (array $group) => $group['items'] !== []));
+    }
+
+    /**
+     * Fitur opsional yang dapat dimatikan: neraca_saldo, laba_rugi.
+     */
+    public static function enabled(?string $feature): bool
+    {
+        return $feature === null || (bool) config("koperasi.fitur.{$feature}", false);
     }
 
     /** @return list<array<string, mixed>> */
@@ -35,8 +50,8 @@ final class Navigation
             ['label' => 'Akuntansi', 'items' => [
                 ['label' => 'Jurnal Umum', 'route' => 'pengurus.jurnal.index', 'icon' => 'book-open', 'active' => 'pengurus.jurnal.*'],
                 ['label' => 'Buku Besar', 'route' => 'pengurus.buku-besar.index', 'icon' => 'book', 'active' => 'pengurus.buku-besar.*'],
-                ['label' => 'Neraca Saldo', 'route' => 'pengurus.neraca-saldo.index', 'icon' => 'scale', 'active' => 'pengurus.neraca-saldo.*'],
-                ['label' => 'Laba Rugi (SHU)', 'route' => 'pengurus.laba-rugi.index', 'icon' => 'chart', 'active' => 'pengurus.laba-rugi.*'],
+                ['label' => 'Neraca Saldo', 'route' => 'pengurus.neraca-saldo.index', 'icon' => 'scale', 'active' => 'pengurus.neraca-saldo.*', 'feature' => 'neraca_saldo'],
+                ['label' => 'Laba Rugi (SHU)', 'route' => 'pengurus.laba-rugi.index', 'icon' => 'chart', 'active' => 'pengurus.laba-rugi.*', 'feature' => 'laba_rugi'],
                 ['label' => 'Master Akun', 'route' => 'pengurus.coa.index', 'icon' => 'layers', 'active' => 'pengurus.coa.*'],
             ]],
             ['label' => 'Laporan', 'items' => [
@@ -69,8 +84,8 @@ final class Navigation
             ['label' => 'Akuntansi', 'items' => [
                 ['label' => 'Jurnal Umum', 'route' => 'ketua.laporan.jurnal', 'icon' => 'book-open', 'active' => 'ketua.laporan.jurnal*'],
                 ['label' => 'Buku Besar', 'route' => 'ketua.laporan.buku-besar', 'icon' => 'book', 'active' => 'ketua.laporan.buku-besar'],
-                ['label' => 'Neraca Saldo', 'route' => 'ketua.neraca-saldo', 'icon' => 'scale', 'active' => 'ketua.neraca-saldo'],
-                ['label' => 'Laba Rugi (SHU)', 'route' => 'ketua.laba-rugi', 'icon' => 'chart', 'active' => 'ketua.laba-rugi'],
+                ['label' => 'Neraca Saldo', 'route' => 'ketua.neraca-saldo', 'icon' => 'scale', 'active' => 'ketua.neraca-saldo', 'feature' => 'neraca_saldo'],
+                ['label' => 'Laba Rugi (SHU)', 'route' => 'ketua.laba-rugi', 'icon' => 'chart', 'active' => 'ketua.laba-rugi', 'feature' => 'laba_rugi'],
             ]],
             ['label' => 'Laporan', 'items' => [
                 ['label' => 'Pusat Laporan', 'route' => 'ketua.laporan.index', 'icon' => 'file-text', 'active' => ['ketua.laporan.index', 'ketua.laporan.anggota', 'ketua.laporan.simpanan', 'ketua.laporan.pinjaman', 'ketua.laporan.angsuran']],

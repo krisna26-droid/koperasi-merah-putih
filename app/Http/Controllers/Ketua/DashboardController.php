@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Ketua;
 
 use App\Http\Controllers\Controller;
+use App\Models\Angsuran;
 use App\Models\JurnalUmum;
 use App\Models\Pinjaman;
 use App\Services\AccountingService;
@@ -18,7 +19,11 @@ class DashboardController extends Controller
         return view('ketua.dashboard', [
             'portfolio' => $dashboard->portfolio(),
             'cashflow' => $dashboard->monthlyCashflow(),
-            'shu' => $accounting->getIncomeStatement(now()->startOfYear()->toDateString(), now()->toDateString()),
+            'shu' => config('koperasi.fitur.laba_rugi')
+                ? $accounting->getIncomeStatement(now()->startOfYear()->toDateString(), now()->toDateString())
+                : null,
+            'angsuranBulanIni' => (float) Angsuran::query()->where('created_at', '>=', now()->startOfMonth())->sum('total_bayar'),
+            'jumlahAngsuranBulanIni' => Angsuran::query()->where('created_at', '>=', now()->startOfMonth())->count(),
             'menungguPersetujuan' => Pinjaman::query()->with('anggota')->where('status', 'Pengajuan')->oldest()->take(6)->get(),
             'terlambat' => $pinjamanBerjalan->filter(fn (Pinjaman $p) => $p->jatuh_tempo_berikutnya->lt(today()))->values(),
             'transaksiTerbaru' => $dashboard->recentTransactions(6),

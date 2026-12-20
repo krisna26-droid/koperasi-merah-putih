@@ -12,10 +12,15 @@
         'Keuangan' => [
             ['Jurnal umum', 'Seluruh entri jurnal otomatis, manual, dan pembalik.', 'book-open', Nav::route('jurnal')],
             ['Buku besar', 'Mutasi dan saldo berjalan per akun per bulan.', 'book', Nav::route('buku-besar')],
-            ['Neraca saldo', 'Saldo seluruh akun per tanggal.', 'scale', Nav::route('neraca-saldo')],
-            ['Laba rugi (SHU)', 'Pendapatan dikurangi beban dalam periode.', 'chart', Nav::route('laba-rugi')],
         ],
     ];
+    // Fitur opsional (config/koperasi.php): hanya tampil bila diaktifkan.
+    if (Nav::enabled('neraca_saldo')) {
+        $groups['Keuangan'][] = ['Neraca saldo', 'Saldo seluruh akun per tanggal.', 'scale', Nav::route('neraca-saldo')];
+    }
+    if (Nav::enabled('laba_rugi')) {
+        $groups['Keuangan'][] = ['Laba rugi (SHU)', 'Pendapatan dikurangi beban dalam periode.', 'chart', Nav::route('laba-rugi')];
+    }
 @endphp
 
 <x-layouts.app title="Pusat laporan" :breadcrumbs="['Laporan' => null]">
