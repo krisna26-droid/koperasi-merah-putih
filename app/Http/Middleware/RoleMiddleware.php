@@ -10,20 +10,32 @@ use Symfony\Component\HttpFoundation\Response;
 class RoleMiddleware
 {
     /**
-     * Handle an incoming request.
+     * Membatasi akses route berdasarkan peran pengguna. Akun yang dinonaktifkan
+     * oleh Ketua langsung dikeluarkan dari sesi.
      *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
+     * Contoh: role:Admin, role:Ketua, atau role:Admin,Ketua.
      */
-    public function handle(Request $request, Closure $next, string $role): Response
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
-        if (!Auth::check()) {
-            return redirect()->route('login');
+        $user = $request->user();
+
+        if ($user === null) {
+            return redirect()->guest(route('login'));
         }
 
-        $user = Auth::user();
+        // null (kolom belum dimigrasi) dianggap aktif; hanya false yang diblokir.
+        if ($user->is_active === false) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
 
-        if ($user->peran !== $role) {
-            abort(403, 'Anda tidak memiliki hak akses (403 Forbidden) ke halaman ini.');
+            return redirect()->route('login')->withErrors([
+                'username' => __('auth.inactive'),
+            ]);
+        }
+
+        if (! in_array($user->peran, $roles, true)) {
+            abort(403, 'Anda tidak memiliki hak akses ke halaman ini.');
         }
 
         return $next($request);

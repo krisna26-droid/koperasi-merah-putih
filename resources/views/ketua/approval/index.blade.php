@@ -1,75 +1,56 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Persetujuan Pinjaman · {{ $cooperativeSettings->name }}</title>
-    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.1.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-</head>
-<body class="bg-slate-50/60 antialiased">
-    <div class="flex min-h-screen">
-        @include('layouts.sidebar-ketua')
-        <div class="flex min-w-0 flex-1 flex-col">
-            <x-page-header title="Persetujuan Permohonan Kredit" section="Pinjaman" />
-            <main class="flex-1 space-y-6 p-6 lg:p-8">
+@php use App\Support\Format; @endphp
 
-            @if(session('success'))
-                <div class="mb-4 p-4 bg-emerald-100 border border-emerald-400 text-emerald-700 rounded-md">
-                    {{ session('success') }}
-                </div>
-            @endif
+<x-layouts.app title="Persetujuan pinjaman" :breadcrumbs="['Persetujuan' => null]">
+    <x-page-header title="Persetujuan pinjaman" description="Pengajuan yang dikirim pengurus, diurutkan dari yang paling lama menunggu. Persetujuan langsung mencatat pencairan dana ke jurnal." />
 
-            <div class="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
-                <table class="w-full text-left border-collapse">
-                    <thead class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
-                        <tr>
-                            <th class="p-4">ID Pinjam</th>
-                            <th class="p-4">Nama Anggota</th>
-                            <th class="p-4">Plafond Pokok</th>
-                            <th class="p-4">Tenor</th>
-                            <th class="p-4 text-right">Bunga / Bulan</th>
-                            <th class="p-4 text-right">Angsuran / Bulan</th>
-                            <th class="p-4">Aksi Approval</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-200 text-sm text-slate-700">
-                        @forelse($pengajuan as $item)
-                        <tr>
-                            <td class="p-4 font-mono font-medium">{{ $item->id_pinjam }}</td>
-                            <td class="p-4">{{ $item->anggota->nama }}</td>
-                            <td class="p-4 font-semibold">Rp {{ number_format($item->jumlah_pinjam, 2, ',', '.') }}</td>
-                            <td class="p-4">{{ $item->tenor }} Bulan</td>
-                            <td class="p-4 text-right">
-                                <strong>{{ number_format((float) $item->bunga_rate, 2, ',', '.') }}%</strong>
-                                <span class="block text-xs text-slate-500">Rp {{ number_format($item->bunga_per_bulan, 0, ',', '.') }}</span>
-                            </td>
-                            <td class="p-4 text-right font-semibold">Rp {{ number_format($item->pokok_per_bulan + $item->bunga_per_bulan, 0, ',', '.') }}</td>
-                            <td class="p-4 flex space-x-2">
-                                <form action="{{ route('ketua.approval.approve', $item->id_pinjam) }}" method="POST">
-                                    @csrf
-                                    <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-3 py-1.5 rounded font-medium">
-                                        SETUJUI (APPROVE)
-                                    </button>
-                                </form>
-                                <form action="{{ route('ketua.approval.reject', $item->id_pinjam) }}" method="POST">
-                                    @csrf
-                                    <button type="submit" class="bg-rose-600 hover:bg-rose-700 text-white text-xs px-3 py-1.5 rounded font-medium">
-                                        TOLAK
-                                    </button>
-                                </form>
-                            </td>
-                        </tr>
-                        @empty
-                        <tr>
-                            <td colspan="7" class="p-4 text-center text-slate-400">Tidak ada pengajuan pinjaman baru yang menunggu persetujuan.</td>
-                        </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-            </main>
+    @if ($pengajuan->isEmpty())
+        <x-panel>
+            <x-empty-state icon="inbox" title="Tidak ada pengajuan" description="Semua pengajuan pinjaman sudah diputuskan.">
+                <a href="{{ route('ketua.pinjaman.index') }}" class="btn btn-secondary">Lihat semua pinjaman</a>
+            </x-empty-state>
+        </x-panel>
+    @else
+        <div class="space-y-4">
+            @foreach ($pengajuan as $item)
+                @php
+                    $simpanan = (float) ($simpananAnggota[$item->id_anggota] ?? 0);
+                    $riwayat = ($riwayatAnggota[$item->id_anggota] ?? collect())->pluck('jumlah', 'status');
+                    $rasio = $simpanan > 0 ? $item->jumlah_pinjam / $simpanan : null;
+                @endphp
+                <article class="panel">
+                    <div class="flex flex-col gap-4 px-4 py-4 sm:px-5 lg:flex-row lg:items-start">
+                        <div class="min-w-0 lg:w-72">
+                            <div class="flex items-center gap-3">
+                                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">{{ Format::initials($item->anggota->nama ?? '') }}</span>
+                                <div class="min-w-0">
+                                    <a href="{{ route('ketua.anggota.show', $item->id_anggota) }}" class="block truncate font-medium text-slate-900 hover:underline">{{ $item->anggota->nama ?? $item->id_anggota }}</a>
+                                    <p class="col-id">{{ $item->id_anggota }} · {{ $item->anggota->pekerjaan ?: 'Pekerjaan belum diisi' }}</p>
+                                </div>
+                            </div>
+                            <p class="mt-3 text-xs text-slate-500">
+                                {{ $item->id_pinjam }} · diajukan {{ $item->creator->name ?? $item->created_by ?? '-' }}, {{ $item->created_at?->translatedFormat('d M Y H:i') }}
+                                ({{ $item->created_at?->diffForHumans() }})
+                            </p>
+                        </div>
+
+                        <dl class="grid flex-1 grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+                            <div><dt class="text-xs text-slate-500">Pokok diajukan</dt><dd class="num text-base font-semibold text-slate-900">{{ Format::rupiah($item->jumlah_pinjam) }}</dd></div>
+                            <div><dt class="text-xs text-slate-500">Tenor · bunga</dt><dd class="num">{{ $item->tenor }} bulan · {{ Format::percent($item->bunga_rate) }}/bln</dd></div>
+                            <div><dt class="text-xs text-slate-500">Angsuran per bulan</dt><dd class="num">{{ Format::rupiah($item->monthlyInstallment()) }}</dd></div>
+                            <div><dt class="text-xs text-slate-500">Total bunga</dt><dd class="num">{{ Format::rupiah($item->bunga_per_bulan * $item->tenor) }}</dd></div>
+                            <div><dt class="text-xs text-slate-500">Simpanan anggota</dt><dd class="num">{{ Format::rupiah($simpanan) }}</dd></div>
+                            <div><dt class="text-xs text-slate-500">Pinjaman : simpanan</dt><dd class="num">{{ $rasio ? number_format($rasio, 1, ',', '.').'×' : 'Belum menyimpan' }}</dd></div>
+                            <div><dt class="text-xs text-slate-500">Riwayat lunas</dt><dd class="num">{{ $riwayat['Lunas'] ?? 0 }} pinjaman</dd></div>
+                            <div><dt class="text-xs text-slate-500">Pernah ditolak</dt><dd class="num">{{ $riwayat['Ditolak'] ?? 0 }} kali</dd></div>
+                        </dl>
+                    </div>
+                    <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/60 px-4 py-3 sm:px-5">
+                        <a href="{{ route('ketua.pinjaman.show', $item->id_pinjam) }}" class="link text-sm">Lihat jadwal angsuran</a>
+                        @include('partials.approval-actions', ['pinjaman' => $item])
+                    </footer>
+                </article>
+            @endforeach
         </div>
-    </div>
-</body>
-</html>
+        <div class="mt-4">{{ $pengajuan->links() }}</div>
+    @endif
+</x-layouts.app>

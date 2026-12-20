@@ -8,106 +8,81 @@ use App\Models\Angsuran;
 use App\Models\Pinjaman;
 use App\Models\Simpanan;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 class AnggotaController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request): View
     {
-        $totalAnggota = Anggota::count();
-        $anggotaAktif = Anggota::where('status', 'Aktif')->count();
-        $bergabungBulanIni = Anggota::whereMonth('created_at', now()->month)
-            ->whereYear('created_at', now()->year)
-            ->count();
+        $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in(Anggota::STATUSES)],
+        ]);
 
-        $query = Anggota::query();
+        $anggotaList = Anggota::query()
+            ->withSum('simpanan as total_simpanan', 'nominal')
+            ->withSum(['pinjaman as sisa_pinjaman' => fn ($q) => $q->where('status', 'Berjalan')], 'sisa_tagihan')
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $search = $request->string('search')->toString();
+                $query->where(fn ($q) => $q
+                    ->where('nama', 'like', "%{$search}%")
+                    ->orWhere('id_anggota', 'like', "%{$search}%")
+                    ->orWhere('alamat', 'like', "%{$search}%")
+                    ->orWhere('no_telepon', 'like', "%{$search}%"));
+            })
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
+            ->orderByDesc('created_at')
+            ->orderByDesc('id_anggota')
+            ->paginate(15)
+            ->withQueryString();
 
-        if ($request->filled('search')) {
-            $search = $request->input('search');
-            $query->where(function ($q) use ($search) {
-                $q->where('nama', 'like', "%{$search}%")
-                  ->orWhere('id_anggota', 'like', "%{$search}%")
-                  ->orWhere('alamat', 'like', "%{$search}%")
-                  ->orWhere('no_telepon', 'like', "%{$search}%");
-            });
-        }
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->input('status'));
-        }
-
-        // Urutkan berdasarkan created_at karena tabel tidak memiliki kolom auto-increment 'id'
-        $anggotaList = $query->orderBy('created_at', 'desc')->paginate(10)->withQueryString();
-
-        // Generate Nomor Anggota Otomatis
-        $lastAnggota = Anggota::orderBy('id_anggota', 'desc')->first();
-        $nextIdNumber = $lastAnggota ? ((int) preg_replace('/[^0-9]/', '', $lastAnggota->id_anggota)) + 1 : 1;
-        $generatedId = sprintf("AG-%05d", $nextIdNumber);
-
-        return view('ketua.anggota.index', compact(
-            'totalAnggota',
-            'anggotaAktif',
-            'bergabungBulanIni',
-            'anggotaList',
-            'generatedId'
-        ));
+        return view('ketua.anggota.index', [
+            'anggotaList' => $anggotaList,
+            'totalAnggota' => Anggota::query()->count(),
+            'anggotaAktif' => Anggota::query()->where('status', 'Aktif')->count(),
+            'bergabungBulanIni' => Anggota::query()->where('created_at', '>=', now()->startOfMonth())->count(),
+        ]);
     }
 
-    public function show($id)
+    public function show(string $id): View
     {
-        $anggota = Anggota::where('id_anggota', $id)->firstOrFail();
+        $anggota = Anggota::query()->with('creator')->findOrFail($id);
 
-        // 1. Agregasi Metrik Finansial
-        $totalSimpanan = (float) Simpanan::where('id_anggota', $id)->sum('nominal');
-        $pinjamanAktif = Pinjaman::where('id_anggota', $id)->where('status', 'Berjalan')->first();
-        $sisaPinjaman = $pinjamanAktif ? (float) $pinjamanAktif->sisa_tagihan : 0;
-        $totalAngsuran = (float) Angsuran::where('id_anggota', $id)->sum('total_bayar');
+        $simpananList = Simpanan::query()->where('id_anggota', $id)->latest('created_at')->get();
+        $pinjamanList = Pinjaman::query()->with('approver')->withCount('angsuran')->where('id_anggota', $id)->latest('created_at')->get();
+        $angsuranList = Angsuran::query()->where('id_anggota', $id)->latest('created_at')->get();
 
-        // 2. Data Tabel per Tab
-        $simpananList = Simpanan::where('id_anggota', $id)->orderBy('created_at', 'desc')->get();
-        $pinjamanList = Pinjaman::where('id_anggota', $id)->orderBy('created_at', 'desc')->get();
-        $angsuranList = Angsuran::with('pinjaman')->where('id_anggota', $id)->orderBy('created_at', 'desc')->get();
+        $riwayat = $simpananList->map(fn (Simpanan $s) => [
+            'tanggal' => $s->created_at,
+            'kode' => $s->id_simpanan,
+            'tipe' => 'Simpanan '.$s->jenis_simpanan,
+            'nominal' => (float) $s->nominal,
+            'arah' => 'masuk',
+        ])->concat($angsuranList->map(fn (Angsuran $a) => [
+            'tanggal' => $a->created_at,
+            'kode' => $a->id_angsuran,
+            'tipe' => 'Angsuran ke-'.$a->angsuran_ke.' '.$a->id_pinjam,
+            'nominal' => (float) $a->total_bayar,
+            'arah' => 'masuk',
+        ]))->concat($pinjamanList->whereNotNull('approved_at')->whereIn('status', ['Berjalan', 'Lunas'])->map(fn (Pinjaman $p) => [
+            'tanggal' => $p->approved_at,
+            'kode' => $p->id_pinjam,
+            'tipe' => 'Pencairan pinjaman',
+            'nominal' => (float) $p->jumlah_pinjam,
+            'arah' => 'keluar',
+        ]))->sortByDesc(fn ($row) => $row['tanggal']?->timestamp ?? 0)->values();
 
-        // 3. Gabungan Riwayat Seluruh Transaksi (Simpanan + Angsuran)
-        $riwayatSimpanan = $simpananList->map(function ($item) {
-            return [
-                'tanggal' => $item->created_at,
-                'kode' => $item->id_simpanan,
-                'tipe' => 'Simpanan ' . $item->jenis_simpanan,
-                'nominal' => $item->nominal,
-                'status' => 'Selesai',
-                'badge' => 'bg-emerald-50 text-emerald-700 border-emerald-200'
-            ];
-        });
-
-        $riwayatAngsuran = $angsuranList->map(function ($item) {
-            return [
-                'tanggal' => $item->created_at,
-                'kode' => $item->id_angsuran,
-                'tipe' => 'Angsuran Pinjaman',
-                'nominal' => $item->total_bayar,
-                'status' => 'Selesai',
-                'badge' => 'bg-blue-50 text-blue-700 border-blue-200'
-            ];
-        });
-
-        $semuaTransaksi = $riwayatSimpanan->concat($riwayatAngsuran)->sortByDesc('tanggal');
-
-        // 4. Riwayat Singkat untuk Tab Overview
-        $simpananTerbaru = $simpananList->take(3);
-        $pinjamanTerbaru = $pinjamanList->take(2);
-
-        return view('ketua.anggota.show', compact(
-            'anggota',
-            'totalSimpanan',
-            'pinjamanAktif',
-            'sisaPinjaman',
-            'totalAngsuran',
-            'simpananList',
-            'pinjamanList',
-            'angsuranList',
-            'semuaTransaksi',
-            'simpananTerbaru',
-            'pinjamanTerbaru'
-        ));
+        return view('ketua.anggota.show', [
+            'anggota' => $anggota,
+            'totalSimpanan' => (float) $simpananList->sum('nominal'),
+            'simpananPerJenis' => $simpananList->groupBy('jenis_simpanan')->map(fn ($items) => (float) $items->sum('nominal')),
+            'pinjamanAktif' => $pinjamanList->firstWhere('status', 'Berjalan'),
+            'totalAngsuran' => (float) $angsuranList->sum('total_bayar'),
+            'simpananList' => $simpananList,
+            'pinjamanList' => $pinjamanList,
+            'angsuranList' => $angsuranList,
+            'riwayat' => $riwayat,
+        ]);
     }
 }

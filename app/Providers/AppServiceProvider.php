@@ -12,8 +12,10 @@ use App\Models\Simpanan;
 use App\Models\User;
 use App\Observers\ActivityLogObserver;
 use App\Services\CooperativeIdentity;
-use Illuminate\Support\ServiceProvider;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\View;
+use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -22,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->scoped(CooperativeIdentity::class);
     }
 
     /**
@@ -34,8 +36,14 @@ class AppServiceProvider extends ServiceProvider
             $model::observe(ActivityLogObserver::class);
         }
 
+        // Identitas koperasi untuk semua view; dibaca sekali per request.
         View::composer('*', function ($view): void {
             $view->with('cooperativeSettings', app(CooperativeIdentity::class)->current());
         });
+
+        Paginator::defaultView('vendor.pagination.default');
+        Paginator::defaultSimpleView('vendor.pagination.default');
+
+        Password::defaults(fn () => Password::min(8)->letters()->numbers());
     }
 }

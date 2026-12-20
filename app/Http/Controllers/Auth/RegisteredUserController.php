@@ -8,52 +8,59 @@ use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rules;
 use Illuminate\View\View;
 
+/**
+ * Registrasi mandiri hanya dibuka untuk penyiapan awal (belum ada pengguna
+ * sama sekali) dan akun pertama selalu menjadi Ketua. Setelah itu akun baru
+ * dibuat oleh Ketua melalui menu Pengguna agar peran tidak bisa dipilih
+ * sendiri oleh orang luar.
+ */
 class RegisteredUserController extends Controller
 {
-    /**
-     * Display the registration view.
-     */
-    public function create(): View
+    public function create(): View|RedirectResponse
     {
+        if (! self::registrationOpen()) {
+            return redirect()->route('login')->with('status', 'Pendaftaran akun dilakukan oleh Ketua koperasi melalui menu Pengguna.');
+        }
+
         return view('auth.register');
     }
 
-    /**
-     * Handle an incoming registration request.
-     *
-     * @throws \Illuminate\Validation\ValidationException
-     */
     public function store(Request $request): RedirectResponse
     {
-        $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'username' => ['required', 'string', 'max:50', 'unique:'.User::class],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
-            'peran' => ['required', 'in:Admin,Ketua'],
+        if (! self::registrationOpen()) {
+            abort(403, 'Pendaftaran mandiri sudah ditutup. Minta Ketua koperasi membuatkan akun.');
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'username' => ['required', 'string', 'min:3', 'max:50', 'alpha_dash', 'unique:users,username'],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:100', 'unique:users,email'],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
-        $user = User::create([
-            'name' => $request->name,
-            'username' => $request->username,
-            'email' => $request->email,
-            'peran' => $request->peran,
-            'password' => Hash::make($request->password),
-        ]);
+        $user = DB::transaction(function () use ($validated) {
+            // Cek ulang di dalam transaksi agar dua request bersamaan tidak sama-sama lolos.
+            abort_unless(User::query()->lockForUpdate()->count() === 0, 403, 'Pendaftaran mandiri sudah ditutup.');
+
+            return User::create([
+                ...$validated,
+                'peran' => 'Ketua',
+                'is_active' => true,
+            ]);
+        });
 
         event(new Registered($user));
-
         Auth::login($user);
 
-        // Redirect sesuai peran yang baru didaftarkan
-        if ($user->peran === 'Ketua') {
-            return redirect()->route('ketua.dashboard');
-        }
+        return redirect()->route('ketua.dashboard');
+    }
 
-        return redirect()->route('pengurus.dashboard');
+    public static function registrationOpen(): bool
+    {
+        return ! User::query()->exists();
     }
 }

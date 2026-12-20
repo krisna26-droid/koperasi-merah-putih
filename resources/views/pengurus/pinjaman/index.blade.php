@@ -1,243 +1,160 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transaksi Pinjaman - {{ $cooperativeSettings->name ?? 'Koperasi Merah Putih' }}</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel='stylesheet' href='https://cdn-uicons.flaticon.com/2.1.0/uicons-regular-rounded/css/uicons-regular-rounded.css'>
-    <link rel='stylesheet' href='https://cdn-uicons.flaticon.com/2.1.0/uicons-solid-rounded/css/uicons-solid-rounded.css'>
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <style>
-        body { font-family: 'Plus Jakarta Sans', sans-serif; }
-    </style>
-</head>
-<body class="bg-slate-50/60 antialiased">
-    <div class="flex min-h-screen">
-        @include('layouts.sidebar-pengurus')
+@php
+    $defaultRate = (float) $cooperativeSettings->default_loan_interest_rate;
+@endphp
 
-        <div class="flex-1 flex flex-col min-w-0">
-            <x-page-header title="Transaksi Pinjaman" />
+<x-layouts.app title="Pinjaman" :breadcrumbs="['Operasional' => null, 'Pinjaman' => null]">
+    <x-page-header title="Pinjaman anggota" description="Ajukan pinjaman untuk anggota aktif. Pengajuan diteruskan ke Ketua; dana dicatat cair dan dijurnal saat Ketua menyetujui.">
+        <x-slot:actions>
+            <x-export-buttons report="pinjaman" :print="false" />
+        </x-slot:actions>
+    </x-page-header>
 
-            <main class="p-8 space-y-6">
-                @if(session('success'))
-                    <div class="p-4 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold rounded-2xl flex items-center space-x-2">
-                        <i class="fi fi-rr-check-circle text-base"></i>
-                        <span>{{ session('success') }}</span>
-                    </div>
-                @endif
-                @if(session('error'))
-                    <div class="p-4 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-2xl flex items-center space-x-2">
-                        <i class="fi fi-rr-cross-circle text-base"></i>
-                        <span>{{ session('error') }}</span>
-                    </div>
-                @endif
-
-                <div>
-                    <h1 class="text-2xl font-extrabold text-slate-800 tracking-tight">Pengajuan & Transaksi Pinjaman</h1>
-                    <p class="text-xs text-slate-500 mt-1">Buat draf permohonan kredit anggota baru untuk diteruskan ke Ketua Koperasi.</p>
-                </div>
-
-                <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-5">
-                    <div class="flex items-center space-x-3 pb-4 border-b border-slate-50">
-                        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                            <i class="fi fi-rr-dollar text-base"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-sm font-extrabold text-slate-800">Formulir Permohonan Pinjaman</h3>
-                            <p class="text-xs text-slate-400">Bunga dihitung flat per bulan atas pokok awal. Tarif dapat disesuaikan untuk setiap pengajuan.</p>
-                        </div>
-                    </div>
-
-                    <form action="{{ route('pengurus.pinjaman.store') }}" method="POST" class="space-y-4">
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)] 2xl:grid-cols-[380px_minmax(0,1fr)]">
+        <div class="xl:sticky xl:top-20 xl:self-start">
+            <x-panel title="Ajukan pinjaman" subtitle="Bunga flat per bulan dari pokok pinjaman." id="form-pinjaman">
+                @if ($anggotaList->isEmpty())
+                    <x-empty-state icon="users" title="Tidak ada anggota yang bisa mengajukan" description="Semua anggota aktif sedang memiliki pinjaman berjalan atau pengajuan yang belum diputuskan." class="py-6" />
+                @else
+                    <form method="POST" action="{{ route('pengurus.pinjaman.store') }}" class="space-y-4"
+                          x-data="{
+                              jumlah: @js(old('jumlah_pinjam', '')),
+                              tenor: @js(old('tenor', 12)),
+                              rate: @js(old('bunga_rate', $defaultRate)),
+                              loading: false,
+                              get pokok() { return this.jumlah > 0 && this.tenor > 0 ? this.jumlah / this.tenor : 0 },
+                              get bunga() { return this.jumlah > 0 ? this.jumlah * (this.rate || 0) / 100 : 0 },
+                          }" @submit="loading = true">
                         @csrf
-                        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1.5">Pilih Anggota</label>
-                                <select name="id_anggota" class="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 font-medium text-slate-800 transition" required>
-                                    <option value="">-- Pilih Anggota Aktif --</option>
-                                    @foreach($anggotaList as $item)
-                                        <option value="{{ $item->id_anggota }}" {{ old('id_anggota') === $item->id_anggota ? 'selected' : '' }}>
-                                            {{ $item->id_anggota }} - {{ $item->nama }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                                @error('id_anggota')
-                                    <p class="text-[11px] text-rose-500 mt-1">{{ $message }}</p>
-                                @enderror
-                            </div>
+                        <x-field label="Anggota" name="id_anggota" required hint="Hanya anggota aktif tanpa pinjaman berjalan atau pengajuan tertunda.">
+                            <x-member-select :options="$anggotaList" :selected="old('id_anggota')" />
+                        </x-field>
 
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1.5">Nominal Pinjaman (Rp)</label>
-                                <input type="number" id="input_jumlah_pinjam" name="jumlah_pinjam" class="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 font-medium text-slate-800 transition" placeholder="Contoh: 5000000" min="100000" step="50000" value="{{ old('jumlah_pinjam') }}" required>
-                                @error('jumlah_pinjam')
-                                    <p class="text-[11px] text-rose-500 mt-1">{{ $message }}</p>
-                                @enderror
+                        <x-field label="Jumlah pinjaman" name="jumlah_pinjam" required hint="Minimal Rp 100.000.">
+                            <div class="relative">
+                                <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">Rp</span>
+                                <input id="jumlah_pinjam" name="jumlah_pinjam" type="number" inputmode="numeric" min="100000" step="50000" x-model.number="jumlah" required
+                                       class="form-control pl-9 num @error('jumlah_pinjam') is-invalid @enderror" placeholder="0">
                             </div>
+                        </x-field>
 
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1.5">Jangka Waktu / Tenor (Bulan)</label>
-                                <input type="number" id="input_tenor" name="tenor" class="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 font-medium text-slate-800 transition" placeholder="1 - 60 Bulan" min="1" max="60" value="{{ old('tenor') }}" required>
-                                @error('tenor')
-                                    <p class="text-[11px] text-rose-500 mt-1">{{ $message }}</p>
-                                @enderror
-                            </div>
-
-                            <div>
-                                <label for="input_bunga_rate" class="block text-xs font-bold text-slate-700 mb-1.5">Bunga Pinjaman (% per bulan)</label>
-                                <input type="number" id="input_bunga_rate" name="bunga_rate" class="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 font-medium text-slate-800 transition" placeholder="Contoh: 1.50" min="0" max="100" step="0.01" value="{{ old('bunga_rate', $cooperativeSettings->default_loan_interest_rate) }}" required>
-                                @error('bunga_rate')
-                                    <p class="text-[11px] text-rose-500 mt-1">{{ $message }}</p>
-                                @enderror
-                            </div>
-                        </div>
-
-                        <div class="p-4 bg-slate-50 rounded-xl border border-slate-100 flex flex-wrap items-center justify-between text-xs gap-4">
-                            <div class="flex items-center space-x-6">
-                                <div>
-                                    <span class="text-slate-400 block text-[11px]">Suku Bunga:</span>
-                                    <span id="preview_rate" class="font-bold text-slate-700">{{ number_format((float) old('bunga_rate', $cooperativeSettings->default_loan_interest_rate), 2, ',', '.') }}% / Bulan</span>
+                        <div class="grid grid-cols-2 gap-3">
+                            <x-field label="Tenor" name="tenor" required>
+                                <div class="relative">
+                                    <input id="tenor" name="tenor" type="number" min="1" max="60" x-model.number="tenor" required class="form-control pr-14 num @error('tenor') is-invalid @enderror">
+                                    <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">bulan</span>
                                 </div>
-                                <div>
-                                    <span class="text-slate-400 block text-[11px]">Estimasi Pokok / Bln:</span>
-                                    <span id="preview_pokok" class="font-bold text-slate-700">Rp 0</span>
+                            </x-field>
+                            <x-field label="Bunga" name="bunga_rate" required>
+                                <div class="relative">
+                                    <input id="bunga_rate" name="bunga_rate" type="number" min="0" max="100" step="0.01" x-model.number="rate" required class="form-control pr-14 num @error('bunga_rate') is-invalid @enderror">
+                                    <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">%/bln</span>
                                 </div>
-                                <div>
-                                    <span class="text-slate-400 block text-[11px]">Estimasi Bunga / Bln:</span>
-                                    <span id="preview_bunga" class="font-bold text-slate-700">Rp 0</span>
-                                </div>
-                            </div>
-                            <div class="text-right">
-                                <span class="text-slate-400 block text-[11px]">Total Angsuran Bulanan:</span>
-                                <span id="preview_total" class="font-extrabold text-emerald-600 text-sm">Rp 0</span>
-                            </div>
+                            </x-field>
                         </div>
+                        <p class="-mt-2 text-xs text-slate-500">Bunga default {{ \App\Support\Format::percent($defaultRate) }} per bulan, diatur di Pengaturan Sistem.</p>
 
-                        <div class="flex justify-end pt-2">
-                            <button type="submit" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center space-x-2">
-                                <i class="fi fi-rr-paper-plane text-xs"></i>
-                                <span>Ajukan Pinjaman ke Ketua</span>
-                            </button>
-                        </div>
+                        <dl class="space-y-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-3 text-sm">
+                            <div class="flex justify-between"><dt class="text-slate-500">Pokok per bulan</dt><dd class="num" x-text="rupiah(pokok)"></dd></div>
+                            <div class="flex justify-between"><dt class="text-slate-500">Bunga per bulan</dt><dd class="num" x-text="rupiah(bunga)"></dd></div>
+                            <div class="flex justify-between border-t border-slate-200 pt-1.5 font-semibold text-slate-900"><dt>Angsuran per bulan</dt><dd class="num" x-text="rupiah(pokok + bunga)"></dd></div>
+                            <div class="flex justify-between text-xs text-slate-500"><dt>Total bunga selama tenor</dt><dd class="num" x-text="rupiah(bunga * (tenor || 0))"></dd></div>
+                        </dl>
+
+                        <button type="submit" class="btn btn-primary w-full" :disabled="loading">
+                            <x-icon name="arrow-right" class="h-4 w-4" />
+                            <span x-text="loading ? 'Mengirim…' : 'Kirim ke Ketua'">Kirim ke Ketua</span>
+                        </button>
                     </form>
-                </div>
-
-                <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-                    <div class="p-5 border-b border-slate-100 flex items-center justify-between">
-                        <div>
-                            <h3 class="text-sm font-extrabold text-slate-800">Daftar & Riwayat Pinjaman</h3>
-                            <p class="text-xs text-slate-400">Daftar seluruh pinjaman yang diajukan beserta status persetujuannya.</p>
-                        </div>
-                        <x-export-buttons report="pinjaman" />
-                    </div>
-
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse">
-                            <thead>
-                                <tr class="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                                    <th class="py-3.5 px-5">ID Pinjam</th>
-                                    <th class="py-3.5 px-5">Anggota</th>
-                                    <th class="py-3.5 px-5">Plafond Pokok</th>
-                                    <th class="py-3.5 px-5">Tenor</th>
-                                    <th class="py-3.5 px-5">Bunga / Bln</th>
-                                    <th class="py-3.5 px-5">Sisa Kewajiban</th>
-                                    <th class="py-3.5 px-5 text-right">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-50 text-xs">
-                                @forelse($pinjaman as $item)
-                                    <tr class="hover:bg-slate-50/60 transition">
-                                        <td class="py-3.5 px-5 font-mono font-bold text-slate-700">
-                                            {{ $item->id_pinjam }}
-                                        </td>
-                                        <td class="py-3.5 px-5">
-                                            <p class="font-bold text-slate-800">{{ $item->anggota->nama ?? '-' }}</p>
-                                            <p class="text-[10px] text-slate-400 font-mono">{{ $item->id_anggota }}</p>
-                                        </td>
-                                        <td class="py-3.5 px-5 font-extrabold text-slate-800">
-                                            Rp {{ number_format($item->jumlah_pinjam, 0, ',', '.') }}
-                                        </td>
-                                        <td class="py-3.5 px-5 text-slate-600">
-                                            {{ $item->tenor }} Bulan
-                                        </td>
-                                        <td class="py-3.5 px-5 text-slate-500 font-medium">
-                                            Rp {{ number_format($item->bunga_per_bulan, 0, ',', '.') }}
-                                            <span class="block text-[10px] text-slate-400">{{ number_format((float) $item->bunga_rate, 2, ',', '.') }}% / bulan</span>
-                                        </td>
-                                        <td class="py-3.5 px-5 font-bold text-slate-800">
-                                            Rp {{ number_format($item->sisa_tagihan, 0, ',', '.') }}
-                                        </td>
-                                        <td class="py-3.5 px-5 text-right">
-                                            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold 
-                                                {{ $item->status === 'Berjalan' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : '' }}
-                                                {{ $item->status === 'Pengajuan' ? 'bg-amber-50 text-amber-700 border border-amber-200' : '' }}
-                                                {{ $item->status === 'Ditolak' ? 'bg-rose-50 text-rose-700 border border-rose-200' : '' }}
-                                                {{ $item->status === 'Lunas' ? 'bg-blue-50 text-blue-700 border border-blue-200' : '' }}">
-                                                {{ $item->status === 'Pengajuan' ? 'Menunggu Approval' : $item->status }}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="7" class="py-8 text-center text-xs text-slate-400">
-                                            Belum ada catatan permohonan pinjaman.
-                                        </td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-
-                    @if(method_exists($pinjaman, 'hasPages') && $pinjaman->hasPages())
-                        <div class="p-4 border-t border-slate-100">
-                            {{ $pinjaman->links() }}
-                        </div>
-                    @endif
-                </div>
-            </main>
+                @endif
+            </x-panel>
         </div>
+
+        <x-panel :padded="false" x-data="{ target: null }">
+            <div class="border-b border-slate-200 pt-1">
+                @include('partials.status-tabs', [
+                    'statuses' => ['Pengajuan' => 'Menunggu', 'Berjalan' => 'Berjalan', 'Lunas' => 'Lunas', 'Ditolak' => 'Ditolak', 'Dibatalkan' => 'Dibatalkan'],
+                    'counts' => $jumlahPerStatus,
+                ])
+            </div>
+            <div class="border-b border-slate-200 px-4 py-3 sm:px-5">
+                <x-search-filter placeholder="No. pinjaman, ID atau nama anggota">
+                    @if (request('status'))<input type="hidden" name="status" value="{{ request('status') }}">@endif
+                </x-search-filter>
+            </div>
+
+            @if ($pinjaman->isEmpty())
+                <x-empty-state icon="banknote" title="Tidak ada pinjaman" description="Belum ada pinjaman yang cocok dengan filter ini." />
+            @else
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>No. pinjaman</th>
+                                <th>Anggota</th>
+                                <th class="text-right">Pokok · angsuran/bln</th>
+                                <th class="text-right">Sisa pokok</th>
+                                <th>Status</th>
+                                <th class="text-right"><span class="sr-only">Aksi</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($pinjaman as $item)
+                                <tr>
+                                    <td>
+                                        <p class="col-id">{{ $item->id_pinjam }}</p>
+                                        <p class="text-xs text-slate-500">{{ $item->created_at?->translatedFormat('d M Y') }}</p>
+                                    </td>
+                                    <td class="min-w-[11rem]">
+                                        <p class="font-medium text-slate-900">{{ $item->anggota->nama ?? '-' }}</p>
+                                        <p class="col-id">{{ $item->id_anggota }}</p>
+                                    </td>
+                                    <td class="col-num">
+                                        <x-money :value="$item->jumlah_pinjam" class="font-medium text-slate-900" />
+                                        <p class="text-xs text-slate-500">{{ \App\Support\Format::rupiah($item->monthlyInstallment()) }}/bln · {{ $item->tenor }} bln · {{ \App\Support\Format::percent($item->bunga_rate) }}</p>
+                                    </td>
+                                    <td class="col-num"><x-money :value="$item->status === 'Berjalan' ? $item->sisa_tagihan : 0" muted /></td>
+                                    <td>
+                                        @if ($item->trashed())
+                                            <span class="badge badge-danger">Dibatalkan</span>
+                                            @include('partials.voided-note', ['item' => $item])
+                                        @else
+                                            <x-status-badge :status="$item->status" />
+                                            @if ($item->approver && in_array($item->status, ['Berjalan', 'Lunas', 'Ditolak'], true))
+                                                <p class="mt-1 text-xs text-slate-500">oleh {{ $item->approver->name }}</p>
+                                            @endif
+                                        @endif
+                                    </td>
+                                    <td class="text-right">
+                                        <div class="inline-flex items-center gap-0.5">
+                                            <a href="{{ route('pengurus.pinjaman.receipt', $item->id_pinjam) }}" target="_blank" rel="noopener" class="btn-icon" title="Cetak bukti {{ $item->id_pinjam }}">
+                                                <x-icon name="printer" class="h-4 w-4" /><span class="sr-only">Cetak bukti</span>
+                                            </a>
+                                            @if (! $item->trashed() && $item->status === 'Pengajuan')
+                                                <a href="{{ route('pengurus.pinjaman.edit', $item->id_pinjam) }}" class="btn-icon" title="Ubah pengajuan {{ $item->id_pinjam }}">
+                                                    <x-icon name="pencil" class="h-4 w-4" /><span class="sr-only">Ubah</span>
+                                                </a>
+                                                <button type="button" class="btn-icon hover:bg-rose-50 hover:text-rose-700" title="Batalkan pengajuan {{ $item->id_pinjam }}"
+                                                        @click="target = @js(['id' => $item->id_pinjam, 'label' => $item->id_pinjam.' · '.($item->anggota->nama ?? '').' · '.\App\Support\Format::rupiah($item->jumlah_pinjam)]); $dispatch('open-modal', 'batal-pinjaman')">
+                                                    <x-icon name="trash" class="h-4 w-4" /><span class="sr-only">Batalkan</span>
+                                                </button>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <div class="border-t border-slate-200 px-4 py-3 sm:px-5">{{ $pinjaman->links() }}</div>
+            @endif
+
+            <p class="border-t border-slate-200 px-4 py-3 text-xs text-slate-500 sm:px-5">
+                Pengajuan yang belum diputuskan dapat diubah atau dibatalkan di sini. Pinjaman yang sudah dicairkan dikoreksi oleh Ketua (batalkan pencairan) selama belum ada angsuran; angsuran yang salah dibatalkan dari halaman Angsuran.
+            </p>
+
+            <x-reason-modal name="batal-pinjaman" title="Batalkan pengajuan" :action="route('pengurus.pinjaman.destroy', '__ID__')" confirm="Batalkan pengajuan">
+                <p>Pengajuan <span class="font-medium text-slate-900" x-text="target?.label"></span> akan dibatalkan dan hilang dari antrean persetujuan Ketua.</p>
+            </x-reason-modal>
+        </x-panel>
     </div>
-
-    <script>
-        const inputJumlah = document.getElementById('input_jumlah_pinjam');
-        const inputTenor = document.getElementById('input_tenor');
-        const inputBungaRate = document.getElementById('input_bunga_rate');
-        const previewPokok = document.getElementById('preview_pokok');
-        const previewBunga = document.getElementById('preview_bunga');
-        const previewTotal = document.getElementById('preview_total');
-        const previewRate = document.getElementById('preview_rate');
-
-        function formatRupiah(number) {
-            return 'Rp ' + Math.round(number).toLocaleString('id-ID');
-        }
-
-        function calculateInstallment() {
-            const jumlah = parseFloat(inputJumlah.value) || 0;
-            const tenor = parseInt(inputTenor.value) || 0;
-            const rate = parseFloat(inputBungaRate.value) || 0;
-            previewRate.innerText = rate.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '% / Bulan';
-
-            if (jumlah > 0 && tenor > 0) {
-                const pokok = jumlah / tenor;
-                const bunga = jumlah * (rate / 100);
-                const total = pokok + bunga;
-
-                previewPokok.innerText = formatRupiah(pokok);
-                previewBunga.innerText = formatRupiah(bunga);
-                previewTotal.innerText = formatRupiah(total);
-            } else {
-                previewPokok.innerText = 'Rp 0';
-                previewBunga.innerText = 'Rp 0';
-                previewTotal.innerText = 'Rp 0';
-            }
-        }
-
-        inputJumlah.addEventListener('input', calculateInstallment);
-        inputTenor.addEventListener('input', calculateInstallment);
-        inputBungaRate.addEventListener('input', calculateInstallment);
-        calculateInstallment();
-    </script>
-</body>
-</html>
+</x-layouts.app>

@@ -32,6 +32,7 @@ class ExportController extends Controller
             'month' => ['sometimes', 'integer', 'between:1,12'],
             'year' => ['sometimes', 'integer', 'between:2000,2100'],
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'tipe' => ['sometimes', 'nullable', 'string', 'max:50'],
         ]);
 
         $dataset = $reportExportService->make($report, $request);

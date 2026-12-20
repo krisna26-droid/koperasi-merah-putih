@@ -5,24 +5,28 @@ namespace Tests\Feature;
 use App\Models\Anggota;
 use App\Models\Coa;
 use App\Models\JurnalUmum;
-use App\Models\Pinjaman;
 use App\Models\User;
 use App\Services\AccountingService;
 use App\Services\LoanService;
 use App\Services\SavingsService;
+use Exception;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
-use Exception;
 
 class BusinessServiceTest extends TestCase
 {
     use RefreshDatabase;
 
     protected AccountingService $accountingService;
+
     protected SavingsService $savingsService;
+
     protected LoanService $loanService;
+
     protected User $adminUser;
+
     protected User $ketuaUser;
+
     protected Anggota $anggota;
 
     protected function setUp(): void
@@ -37,6 +41,9 @@ class BusinessServiceTest extends TestCase
         Coa::create(['kode_akun' => '101', 'nama_akun' => 'Kas', 'saldo_normal' => 'Debit']);
         Coa::create(['kode_akun' => '103', 'nama_akun' => 'Piutang Pinjaman', 'saldo_normal' => 'Debit']);
         Coa::create(['kode_akun' => '201', 'nama_akun' => 'Simpanan Pokok', 'saldo_normal' => 'Kredit']);
+        Coa::create(['kode_akun' => '301', 'nama_akun' => 'Simpanan Pokok', 'saldo_normal' => 'Kredit']);
+        Coa::create(['kode_akun' => '302', 'nama_akun' => 'Simpanan Wajib', 'saldo_normal' => 'Kredit']);
+        Coa::create(['kode_akun' => '303', 'nama_akun' => 'Simpanan Sukarela', 'saldo_normal' => 'Kredit']);
         Coa::create(['kode_akun' => '401', 'nama_akun' => 'Pendapatan Bunga', 'saldo_normal' => 'Kredit']);
 
         // Create Users
@@ -142,7 +149,7 @@ class BusinessServiceTest extends TestCase
         $this->assertEquals(100000.00, $jurnal->details[1]->nominal);
 
         $this->assertEquals('401', $jurnal->details[2]->kode_akun);
-        $this0 = $this->assertEquals('Kredit', $jurnal->details[2]->posisi);
+        $this->assertEquals('Kredit', $jurnal->details[2]->posisi);
         $this->assertEquals(15000.00, $jurnal->details[2]->nominal);
     }
 }

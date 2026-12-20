@@ -1,1 +1,0 @@
-<x-page-header title="Ringkasan hari ini" section="Dashboard" />

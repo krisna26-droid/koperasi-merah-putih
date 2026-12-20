@@ -1,25 +1,18 @@
-<x-guest-layout>
-    <div class="mb-4 text-sm text-gray-600">
-        {{ __('Forgot your password? No problem. Just let us know your email address and we will email you a password reset link that will allow you to choose a new one.') }}
-    </div>
+<x-layouts.guest title="Lupa kata sandi">
+    <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Atur ulang kata sandi</h1>
+    <p class="mt-1 text-sm text-slate-500">Masukkan email akun Anda. Kami kirimkan tautan untuk membuat kata sandi baru. Bila akun Anda tidak memiliki email, minta Ketua koperasi mengatur ulang kata sandi dari menu Pengguna.</p>
 
-    <!-- Session Status -->
-    <x-auth-session-status class="mb-4" :status="session('status')" />
+    @if (session('status'))
+        <div class="mt-6 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">{{ session('status') }}</div>
+    @endif
 
-    <form method="POST" action="{{ route('password.email') }}">
+    <form method="POST" action="{{ route('password.email') }}" class="mt-8 space-y-5">
         @csrf
-
-        <!-- Email Address -->
-        <div>
-            <x-input-label for="email" :value="__('Email')" />
-            <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email')" required autofocus />
-            <x-input-error :messages="$errors->get('email')" class="mt-2" />
-        </div>
-
-        <div class="flex items-center justify-end mt-4">
-            <x-primary-button>
-                {{ __('Email Password Reset Link') }}
-            </x-primary-button>
-        </div>
+        <x-field label="Email" name="email">
+            <input id="email" name="email" type="email" value="{{ old('email') }}" required autofocus autocomplete="email" class="form-control @error('email') is-invalid @enderror">
+        </x-field>
+        <button type="submit" class="btn btn-primary w-full py-2.5">Kirim tautan atur ulang</button>
     </form>
-</x-guest-layout>
+
+    <p class="mt-6 text-center text-sm"><a href="{{ route('login') }}" class="link inline-flex items-center gap-1"><x-icon name="arrow-left" class="h-4 w-4" /> Kembali ke halaman masuk</a></p>
+</x-layouts.guest>

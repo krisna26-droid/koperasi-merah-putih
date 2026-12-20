@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Anggota;
 use App\Models\Angsuran;
 use App\Models\Coa;
-use App\Models\JurnalDetail;
 use App\Models\Pinjaman;
 use App\Models\Simpanan;
 use Carbon\Carbon;
@@ -14,9 +13,7 @@ use Illuminate\Http\Request;
 
 class ReportExportService
 {
-    public function __construct(private readonly AccountingService $accountingService)
-    {
-    }
+    public function __construct(private readonly AccountingService $accountingService) {}
 
     /** @return array{title: string, headers: list<string>, rows: list<list<mixed>>} */
     public function make(string $report, Request $request): array
@@ -161,30 +158,15 @@ class ReportExportService
     /** @return array{title: string, headers: list<string>, rows: list<list<mixed>>} */
     private function jurnal(Request $request): array
     {
-        $query = JurnalDetail::query();
-        if ($request->filled('kode_akun')) {
-            $query->where('kode_akun', $request->input('kode_akun'));
-        }
-        if ($request->filled('start_date') && $request->filled('end_date')) {
-            $query->whereHas('header', fn ($q) => $q->whereBetween('tanggal', [$request->input('start_date'), $request->input('end_date')]));
-        }
-        if ($request->filled('search')) {
-            $search = $request->string('search')->toString();
-            $query->where(fn ($q) => $q
-                ->where('id_jurnal', 'like', "%{$search}%")
-                ->orWhereHas('header', fn ($header) => $header->where('keterangan', 'like', "%{$search}%"))
-                ->orWhereHas('coa', fn ($coa) => $coa->where('nama_akun', 'like', "%{$search}%")));
-        }
-
-        $journalIds = $query->pluck('id_jurnal')->unique()->values();
-        $journals = \App\Models\JurnalUmum::with(['details.coa', 'creator'])
-            ->whereIn('id_jurnal', $journalIds)
+        // Filter identik dengan halaman Jurnal Umum (ReportService::journals).
+        $journals = app(ReportService::class)
+            ->journalQuery($request->only(['search', 'kode_akun', 'tipe', 'start_date', 'end_date']))
             ->get()
-            ->sortBy(fn ($journal) => ($journal->tanggal?->format('Y-m-d') ?? '') . $journal->id_jurnal);
+            ->sortBy(fn ($journal) => ($journal->tanggal?->format('Y-m-d') ?? '').$journal->id_jurnal);
 
         $rows = [];
         foreach ($journals as $journal) {
-            $details = $journal->details->sortBy(fn (JurnalDetail $item) => $item->posisi === 'Debit' ? 0 : 1);
+            $details = $journal->details;
             $totalDebit = (float) $details->where('posisi', 'Debit')->sum('nominal');
             $totalKredit = (float) $details->where('posisi', 'Kredit')->sum('nominal');
             $balanced = round($totalDebit, 2) === round($totalKredit, 2);
@@ -197,7 +179,7 @@ class ReportExportService
                     $journal->tipe_transaksi,
                     $journal->keterangan,
                     $item->kode_akun,
-                    ($item->posisi === 'Kredit' ? '    ' : '') . ($item->coa?->nama_akun ?? $item->kode_akun),
+                    ($item->posisi === 'Kredit' ? '    ' : '').($item->coa?->nama_akun ?? $item->kode_akun),
                     $item->posisi,
                     $item->posisi === 'Debit' ? (float) $item->nominal : '',
                     $item->posisi === 'Kredit' ? (float) $item->nominal : '',
@@ -230,7 +212,7 @@ class ReportExportService
 
         return [
             'title' => $this->periodTitle('Jurnal Umum', $request),
-            'headers' => ['ID Jurnal', 'Tanggal', 'Referensi', 'Tipe Transaksi', 'Keterangan', 'Kode Akun', 'Nama Akun', 'Posisi', 'Debit (Rp)', 'Kredit (Rp)', 'Total Debit (Rp)', 'Total Kredit (Rp)', 'Balance', 'Dicatat oleh', 'Reversal'],
+            'headers' => ['ID Jurnal', 'Tanggal', 'Referensi', 'Tipe Transaksi', 'Keterangan', 'Kode Akun', 'Nama Akun', 'Posisi', 'Debit (Rp)', 'Kredit (Rp)', 'Total Debit (Rp)', 'Total Kredit (Rp)', 'Balance', 'Dicatat oleh', 'Sudah Dibalik'],
             'rows' => $rows,
         ];
     }
@@ -238,46 +220,32 @@ class ReportExportService
     /** @return array{title: string, headers: list<string>, rows: list<list<mixed>>} */
     private function bukuBesar(Request $request): array
     {
-        $account = Coa::findOrFail($request->input('kode_akun', Coa::orderBy('kode_akun')->value('kode_akun')));
+        $account = Coa::findOrFail($request->input('kode_akun') ?: (Coa::query()->find('101')?->kode_akun ?? Coa::orderBy('kode_akun')->value('kode_akun')));
         $month = (int) $request->input('month', now()->month);
         $year = (int) $request->input('year', now()->year);
         abort_unless(checkdate($month, 1, $year), 422, 'Bulan atau tahun buku besar tidak valid.');
         $startDate = Carbon::create($year, $month, 1)->startOfMonth();
         $endDate = $startDate->copy()->endOfMonth();
 
-        $previous = JurnalDetail::with('header.creator')->where('kode_akun', $account->kode_akun)
-            ->whereHas('header', fn ($q) => $q->where('tanggal', '<', $startDate->toDateString()))->get();
-        $opening = $previous->sum(fn (JurnalDetail $item) => $this->signedAmount($item, $account->saldo_normal));
-        $running = (float) $opening;
-        $rows = [[$startDate->toDateString(), '', 'Saldo awal', '', '', (float) $running, '']];
-        $totalDebit = 0.0;
-        $totalCredit = 0.0;
+        $ledger = $this->accountingService->getLedger($account, $startDate->toDateString(), $endDate->toDateString());
 
-        $entries = JurnalDetail::with('header.creator')->where('kode_akun', $account->kode_akun)
-            ->whereHas('header', fn ($q) => $q->whereBetween('tanggal', [$startDate->toDateString(), $endDate->toDateString()]))
-            ->get()->sortBy(fn (JurnalDetail $item) => ($item->header?->tanggal?->format('Y-m-d') ?? '') . $item->id_jurnal);
-
-        foreach ($entries as $item) {
-            $debit = $item->posisi === 'Debit' ? (float) $item->nominal : 0.0;
-            $credit = $item->posisi === 'Kredit' ? (float) $item->nominal : 0.0;
-            $totalDebit += $debit;
-            $totalCredit += $credit;
-            $running += $this->signedAmount($item, $account->saldo_normal);
+        $rows = [[$startDate->toDateString(), '', 'Saldo awal', '', '', (float) $ledger['saldo_awal'], '']];
+        foreach ($ledger['entries'] as $entry) {
             $rows[] = [
-                $item->header?->tanggal?->format('Y-m-d'),
-                $item->header?->id_referensi ?? $item->id_jurnal,
-                $item->header?->keterangan,
-                $debit,
-                $credit,
-                $running,
-                $item->header?->creator?->name ?? $item->header?->created_by,
+                Carbon::parse($entry['tanggal'])->format('Y-m-d'),
+                $entry['referensi'],
+                $entry['keterangan'],
+                $entry['debit'],
+                $entry['kredit'],
+                $entry['saldo'],
+                $entry['dicatat_oleh'],
             ];
         }
-        $rows[] = [$endDate->toDateString(), '', 'TOTAL MUTASI', $totalDebit, $totalCredit, (float) $running, ''];
-        $rows[] = [$endDate->toDateString(), '', 'Saldo akhir', '', '', (float) $running, ''];
+        $rows[] = [$endDate->toDateString(), '', 'TOTAL MUTASI', $ledger['total_debit'], $ledger['total_kredit'], (float) $ledger['saldo_akhir'], ''];
+        $rows[] = [$endDate->toDateString(), '', 'Saldo akhir', '', '', (float) $ledger['saldo_akhir'], ''];
 
         return [
-            'title' => 'Buku Besar ' . $account->kode_akun . ' ' . $account->nama_akun . ' - ' . $startDate->translatedFormat('F Y'),
+            'title' => 'Buku Besar '.$account->kode_akun.' '.$account->nama_akun.' - '.$startDate->translatedFormat('F Y'),
             'headers' => ['Tanggal', 'Referensi', 'Keterangan', 'Debit (Rp)', 'Kredit (Rp)', 'Saldo (Rp)', 'Dicatat oleh'],
             'rows' => $rows,
         ];
@@ -293,7 +261,7 @@ class ReportExportService
         ], $data['rows']);
         $rows[] = ['', 'TOTAL', '', (float) $data['total_debit'], (float) $data['total_kredit'], $data['is_balanced'] ? 'SEIMBANG' : 'TIDAK SEIMBANG'];
 
-        return ['title' => 'Neraca Saldo sampai ' . $endDate, 'headers' => ['Kode Akun', 'Nama Akun', 'Saldo Normal', 'Debit (Rp)', 'Kredit (Rp)', 'Balance'], 'rows' => $rows];
+        return ['title' => 'Neraca Saldo sampai '.$endDate, 'headers' => ['Kode Akun', 'Nama Akun', 'Saldo Normal', 'Debit (Rp)', 'Kredit (Rp)', 'Balance'], 'rows' => $rows];
     }
 
     /** @return array{title: string, headers: list<string>, rows: list<list<mixed>>} */
@@ -305,11 +273,11 @@ class ReportExportService
         $rows = [];
 
         foreach ($data['pendapatan'] as $item) {
-            $rows[] = ['Pendapatan', $item['kode_akun'], '    ' . $item['nama_akun'], (float) $item['nominal']];
+            $rows[] = ['Pendapatan', $item['kode_akun'], '    '.$item['nama_akun'], (float) $item['nominal']];
         }
         $rows[] = ['Total Pendapatan', '', '', (float) $data['total_pendapatan']];
         foreach ($data['beban'] as $item) {
-            $rows[] = ['Beban', $item['kode_akun'], '    ' . $item['nama_akun'], (float) $item['nominal']];
+            $rows[] = ['Beban', $item['kode_akun'], '    '.$item['nama_akun'], (float) $item['nominal']];
         }
         $rows[] = ['Total Beban', '', '', (float) $data['total_beban']];
         $rows[] = ['SHU Bersih', '', '', (float) $data['shu_bersih']];
@@ -334,7 +302,7 @@ class ReportExportService
     /** @param list<string> $columns @param list<string> $relationColumns */
     private function applySearch(Builder $query, Request $request, array $columns, ?string $relation = null, array $relationColumns = []): void
     {
-        if (!$request->filled('search')) {
+        if (! $request->filled('search')) {
             return;
         }
 
@@ -355,20 +323,12 @@ class ReportExportService
         });
     }
 
-    private function signedAmount(JurnalDetail $detail, string $normalBalance): float
-    {
-        $debit = $detail->posisi === 'Debit' ? (float) $detail->nominal : 0.0;
-        $credit = $detail->posisi === 'Kredit' ? (float) $detail->nominal : 0.0;
-
-        return $normalBalance === 'Debit' ? $debit - $credit : $credit - $debit;
-    }
-
     private function periodTitle(string $title, Request $request): string
     {
-        if (!$request->filled('start_date') && !$request->filled('end_date')) {
+        if (! $request->filled('start_date') && ! $request->filled('end_date')) {
             return $title;
         }
 
-        return $title . ' (' . ($request->input('start_date') ?: 'awal data') . ' s.d. ' . ($request->input('end_date') ?: 'hari ini') . ')';
+        return $title.' ('.($request->input('start_date') ?: 'awal data').' s.d. '.($request->input('end_date') ?: 'hari ini').')';
     }
 }

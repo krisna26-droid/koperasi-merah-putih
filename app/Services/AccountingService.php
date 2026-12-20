@@ -2,49 +2,74 @@
 
 namespace App\Services;
 
-use App\Models\JurnalUmum;
+use App\Models\Coa;
 use App\Models\JurnalDetail;
-use Illuminate\Support\Facades\DB;
+use App\Models\JurnalUmum;
+use App\Support\DocumentNumber;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Support\Facades\DB;
 
 class AccountingService
 {
-    /**
-     * Membuat Header dan Detail Jurnal Umum
-     */
-    public function createJournalEntry(string $tanggal, ?string $referensi, string $tipeTransaksi, string $keterangan, array $details, ?string $createdBy = null): JurnalUmum
-    {
-        return DB::transaction(function () use ($tanggal, $referensi, $tipeTransaksi, $keterangan, $details, $createdBy) {
-            // Validasi Keseimbangan (Debet = Kredit)
-            $totalDebit = 0;
-            $totalKredit = 0;
+    public const TYPE_MANUAL = 'Manual';
 
+    public const TYPE_REVERSAL = 'Reversal';
+
+    /**
+     * Membuat header dan detail jurnal umum dengan validasi keseimbangan.
+     *
+     * @param  list<array{kode_akun: string, posisi: string, nominal: float|int|string}>  $details
+     */
+    public function createJournalEntry(
+        string $tanggal,
+        ?string $referensi,
+        string $tipeTransaksi,
+        string $keterangan,
+        array $details,
+        ?string $createdBy = null
+    ): JurnalUmum {
+        return DB::transaction(function () use ($tanggal, $referensi, $tipeTransaksi, $keterangan, $details, $createdBy) {
             if ($details === []) {
-                throw new Exception('Jurnal harus memiliki sekurang-kurangnya satu baris debit dan kredit.');
+                throw new Exception('Jurnal harus memiliki sekurang-kurangnya satu baris debit dan satu baris kredit.');
             }
 
+            $totalDebit = 0.0;
+            $totalKredit = 0.0;
+
             foreach ($details as $row) {
-                if (!in_array($row['posisi'] ?? null, ['Debit', 'Kredit'], true) || (float) ($row['nominal'] ?? 0) <= 0) {
+                if (! in_array($row['posisi'] ?? null, ['Debit', 'Kredit'], true) || (float) ($row['nominal'] ?? 0) <= 0) {
                     throw new Exception('Setiap baris jurnal harus memiliki posisi Debit/Kredit dan nominal lebih besar dari 0.');
                 }
+
                 if ($row['posisi'] === 'Debit') {
                     $totalDebit += (float) $row['nominal'];
-                } elseif ($row['posisi'] === 'Kredit') {
+                } else {
                     $totalKredit += (float) $row['nominal'];
                 }
             }
 
-            if (round($totalDebit, 2) !== round($totalKredit, 2)) {
-                throw new Exception("Jurnal tidak seimbang: Total Debit (Rp " . number_format($totalDebit) . ") != Total Kredit (Rp " . number_format($totalKredit) . ").");
+            if ($totalDebit <= 0 || $totalKredit <= 0) {
+                throw new Exception('Jurnal harus memiliki sekurang-kurangnya satu baris debit dan satu baris kredit.');
             }
 
-            // Generate ID Jurnal: JRN-YYYYMMDD-XXXX
-            $dateFormatted = Carbon::parse($tanggal)->format('Ymd');
-            $countToday = JurnalUmum::whereDate('tanggal', Carbon::parse($tanggal))->count() + 1;
-            $idJurnal = 'JRN-' . $dateFormatted . '-' . str_pad((string) $countToday, 4, '0', STR_PAD_LEFT);
+            if (round($totalDebit, 2) !== round($totalKredit, 2)) {
+                throw new Exception(sprintf(
+                    'Jurnal tidak seimbang: total debit Rp %s tidak sama dengan total kredit Rp %s.',
+                    number_format($totalDebit, 2, ',', '.'),
+                    number_format($totalKredit, 2, ',', '.')
+                ));
+            }
 
-            // 1. Simpan Header Jurnal
+            $kodeAkun = array_values(array_unique(array_column($details, 'kode_akun')));
+            $akunTersedia = Coa::query()->whereIn('kode_akun', $kodeAkun)->pluck('kode_akun')->all();
+            $akunHilang = array_diff($kodeAkun, $akunTersedia);
+            if ($akunHilang !== []) {
+                throw new Exception('Akun berikut belum terdaftar di Master Akun: '.implode(', ', $akunHilang).'.');
+            }
+
+            $idJurnal = DocumentNumber::next(JurnalUmum::class, 'id_jurnal', 'JRN', $tanggal);
+
             $jurnal = JurnalUmum::create([
                 'id_jurnal' => $idJurnal,
                 'tanggal' => $tanggal,
@@ -55,13 +80,12 @@ class AccountingService
                 'created_by' => $createdBy ?? auth()->user()?->username,
             ]);
 
-            // 2. Simpan Detail Jurnal
             foreach ($details as $item) {
                 JurnalDetail::create([
                     'id_jurnal' => $idJurnal,
                     'kode_akun' => $item['kode_akun'],
                     'posisi' => $item['posisi'],
-                    'nominal' => $item['nominal'],
+                    'nominal' => round((float) $item['nominal'], 2),
                 ]);
             }
 
@@ -70,90 +94,90 @@ class AccountingService
     }
 
     /**
-     * Membalik jurnal (Reversal) secara otomatis dengan menukar Debit <-> Kredit
+     * Membalik jurnal: jurnal asal ditandai sudah dibalik, lalu dibuat jurnal
+     * baru dengan posisi debit/kredit yang ditukar. Tidak ada data yang dihapus.
      */
-    public function reverseJournal(string $idJurnal, string $alasan = 'Koreksi Transaksi', ?string $createdBy = null): JurnalUmum
+    public function reverseJournal(string $idJurnal, string $alasan = 'Koreksi transaksi', ?string $createdBy = null): JurnalUmum
     {
         return DB::transaction(function () use ($idJurnal, $alasan, $createdBy) {
-            $originalJournal = JurnalUmum::with('details')->findOrFail($idJurnal);
+            $originalJournal = JurnalUmum::query()->lockForUpdate()->with('details')->findOrFail($idJurnal);
 
             if ($originalJournal->is_reversal) {
-                throw new Exception("Jurnal ini sudah pernah di-reversal sebelumnya.");
+                throw new Exception("Jurnal {$idJurnal} sudah pernah dibalik sebelumnya.");
             }
 
-            // Tandai jurnal lama sebagai reversed
+            if ($originalJournal->tipe_transaksi === self::TYPE_REVERSAL) {
+                throw new Exception("Jurnal {$idJurnal} adalah jurnal pembalik dan tidak dapat dibalik lagi. Buat jurnal manual bila perlu koreksi lanjutan.");
+            }
+
             $originalJournal->update(['is_reversal' => true]);
 
-            // Siapkan detail pembalik (Tukar Debit jadi Kredit, Kredit jadi Debit)
-            $reversedDetails = [];
-            foreach ($originalJournal->details as $item) {
-                $reversedDetails[] = [
-                    'kode_akun' => $item->kode_akun,
-                    'posisi' => $item->posisi === 'Debit' ? 'Kredit' : 'Debit',
-                    'nominal' => $item->nominal,
-                ];
-            }
+            $reversedDetails = $originalJournal->details->map(fn (JurnalDetail $item) => [
+                'kode_akun' => $item->kode_akun,
+                'posisi' => $item->posisi === 'Debit' ? 'Kredit' : 'Debit',
+                'nominal' => $item->nominal,
+            ])->all();
 
-            // Buat entri jurnal pembalik baru
-            return $this->createJournalEntry(
-                Carbon::now()->format('Y-m-d'),
+            $reversal = $this->createJournalEntry(
+                Carbon::now()->toDateString(),
                 $originalJournal->id_jurnal,
-                'Reversal',
-                "Reversal {$originalJournal->id_jurnal}: {$alasan} ({$originalJournal->keterangan})",
+                self::TYPE_REVERSAL,
+                "Pembalik {$originalJournal->id_jurnal}: {$alasan} ({$originalJournal->keterangan})",
                 $reversedDetails,
                 $createdBy ?? auth()->user()?->username
             );
+
+            $reversal->update(['reversed_ref' => $originalJournal->id_jurnal]);
+
+            return $reversal;
         });
     }
+
+    /**
+     * Neraca saldo per tanggal. Satu query agregat untuk seluruh akun.
+     *
+     * @return array{rows: list<array<string, mixed>>, total_debit: float, total_kredit: float, is_balanced: bool, end_date: string}
+     */
     public function getTrialBalance(?string $endDate = null): array
     {
-        $endDate = $endDate ?? Carbon::now()->toDateString();
-        $coaList = \App\Models\Coa::orderBy('kode_akun', 'asc')->get();
+        $endDate ??= Carbon::now()->toDateString();
+
+        $mutasi = JurnalDetail::query()
+            ->join('tb_jurnal_umum', 'tb_jurnal_umum.id_jurnal', '=', 'tb_jurnal_detail.id_jurnal')
+            ->where('tb_jurnal_umum.tanggal', '<=', self::endOfDay($endDate))
+            ->groupBy('tb_jurnal_detail.kode_akun')
+            ->selectRaw("tb_jurnal_detail.kode_akun,
+                SUM(CASE WHEN tb_jurnal_detail.posisi = 'Debit' THEN tb_jurnal_detail.nominal ELSE 0 END) AS total_debit,
+                SUM(CASE WHEN tb_jurnal_detail.posisi = 'Kredit' THEN tb_jurnal_detail.nominal ELSE 0 END) AS total_kredit")
+            ->get()
+            ->keyBy('kode_akun');
 
         $rows = [];
-        $totalDebit = 0.00;
-        $totalKredit = 0.00;
+        $totalDebit = 0.0;
+        $totalKredit = 0.0;
 
-        foreach ($coaList as $coa) {
-            $mutasi = \App\Models\JurnalDetail::where('kode_akun', $coa->kode_akun)
-                ->whereHas('header', function ($q) use ($endDate) {
-                    $q->whereDate('tanggal', '<=', $endDate);
-                })
-                ->get();
+        foreach (Coa::query()->orderBy('kode_akun')->get() as $coa) {
+            $sumDebit = (float) ($mutasi[$coa->kode_akun]->total_debit ?? 0);
+            $sumKredit = (float) ($mutasi[$coa->kode_akun]->total_kredit ?? 0);
 
-            $sumDebit = (float) $mutasi->where('posisi', 'Debit')->sum('nominal');
-            $sumKredit = (float) $mutasi->where('posisi', 'Kredit')->sum('nominal');
+            $saldo = $coa->saldo_normal === 'Debit' ? $sumDebit - $sumKredit : $sumKredit - $sumDebit;
+            $isNormalSide = $saldo >= 0;
 
-            $saldoAkhir = 0.00;
-            $posisiDebit = 0.00;
-            $posisiKredit = 0.00;
+            $debit = ($coa->saldo_normal === 'Debit') === $isNormalSide ? abs($saldo) : 0.0;
+            $kredit = $debit === 0.0 ? abs($saldo) : 0.0;
 
-            if ($coa->saldo_normal === 'Debit') {
-                $saldoAkhir = $sumDebit - $sumKredit;
-                if ($saldoAkhir >= 0) {
-                    $posisiDebit = $saldoAkhir;
-                } else {
-                    $posisiKredit = abs($saldoAkhir);
-                }
-            } else {
-                $saldoAkhir = $sumKredit - $sumDebit;
-                if ($saldoAkhir >= 0) {
-                    $posisiKredit = $saldoAkhir;
-                } else {
-                    $posisiDebit = abs($saldoAkhir);
-                }
-            }
-
-            $totalDebit += $posisiDebit;
-            $totalKredit += $posisiKredit;
+            $totalDebit += $debit;
+            $totalKredit += $kredit;
 
             $rows[] = [
                 'kode_akun' => $coa->kode_akun,
                 'nama_akun' => $coa->nama_akun,
-                'tipe_akun' => $coa->tipe_akun ?? '-',
+                'kelompok' => self::accountGroup($coa->kode_akun),
                 'saldo_normal' => $coa->saldo_normal,
-                'debit' => $posisiDebit,
-                'kredit' => $posisiKredit,
+                'mutasi_debit' => $sumDebit,
+                'mutasi_kredit' => $sumKredit,
+                'debit' => $debit,
+                'kredit' => $kredit,
             ];
         }
 
@@ -162,73 +186,154 @@ class AccountingService
             'total_debit' => $totalDebit,
             'total_kredit' => $totalKredit,
             'is_balanced' => round($totalDebit, 2) === round($totalKredit, 2),
-            'end_date' => $endDate
+            'end_date' => $endDate,
         ];
     }
 
     /**
-     * Menghitung Laporan Laba Rugi / Sisa Hasil Usaha (SHU)
+     * Laporan laba rugi / Sisa Hasil Usaha (akun 4xx pendapatan, 5xx beban).
+     *
+     * @return array<string, mixed>
      */
     public function getIncomeStatement(string $startDate, string $endDate): array
     {
-        // 1. Pendapatan (Akun diawali '4', e.g. 401 Pendapatan Bunga Pinjaman)
-        $pendapatanDetails = \App\Models\JurnalDetail::with('coa')
-            ->where('kode_akun', 'like', '4%')
-            ->whereHas('header', function ($q) use ($startDate, $endDate) {
-                $q->whereBetween('tanggal', [$startDate, $endDate]);
-            })
+        $rows = JurnalDetail::query()
+            ->join('tb_jurnal_umum', 'tb_jurnal_umum.id_jurnal', '=', 'tb_jurnal_detail.id_jurnal')
+            ->leftJoin('tb_coa', 'tb_coa.kode_akun', '=', 'tb_jurnal_detail.kode_akun')
+            ->whereBetween('tb_jurnal_umum.tanggal', [$startDate, self::endOfDay($endDate)])
+            ->where(fn ($q) => $q->where('tb_jurnal_detail.kode_akun', 'like', '4%')->orWhere('tb_jurnal_detail.kode_akun', 'like', '5%'))
+            ->groupBy('tb_jurnal_detail.kode_akun', 'tb_coa.nama_akun')
+            ->orderBy('tb_jurnal_detail.kode_akun')
+            ->selectRaw("tb_jurnal_detail.kode_akun, tb_coa.nama_akun,
+                SUM(CASE WHEN tb_jurnal_detail.posisi = 'Debit' THEN tb_jurnal_detail.nominal ELSE 0 END) AS total_debit,
+                SUM(CASE WHEN tb_jurnal_detail.posisi = 'Kredit' THEN tb_jurnal_detail.nominal ELSE 0 END) AS total_kredit")
             ->get();
 
-        $pendapatanGrouped = [];
-        $totalPendapatan = 0.00;
+        $pendapatan = [];
+        $beban = [];
 
-        foreach ($pendapatanDetails as $d) {
-            $nom = $d->posisi === 'Kredit' ? (float) $d->nominal : -(float) $d->nominal;
-            if (!isset($pendapatanGrouped[$d->kode_akun])) {
-                $pendapatanGrouped[$d->kode_akun] = [
-                    'kode_akun' => $d->kode_akun,
-                    'nama_akun' => $d->coa->nama_akun ?? 'Pendapatan Lain',
-                    'nominal' => 0.00
-                ];
+        foreach ($rows as $row) {
+            $isPendapatan = str_starts_with($row->kode_akun, '4');
+            $nominal = $isPendapatan
+                ? (float) $row->total_kredit - (float) $row->total_debit
+                : (float) $row->total_debit - (float) $row->total_kredit;
+
+            $item = [
+                'kode_akun' => $row->kode_akun,
+                'nama_akun' => $row->nama_akun ?? ($isPendapatan ? 'Pendapatan lain' : 'Beban lain'),
+                'nominal' => $nominal,
+            ];
+
+            if ($isPendapatan) {
+                $pendapatan[] = $item;
+            } else {
+                $beban[] = $item;
             }
-            $pendapatanGrouped[$d->kode_akun]['nominal'] += $nom;
-            $totalPendapatan += $nom;
         }
 
-        // 2. Beban Operasional (Akun diawali '5', e.g. 501 Beban Operasional)
-        $bebanDetails = \App\Models\JurnalDetail::with('coa')
-            ->where('kode_akun', 'like', '5%')
-            ->whereHas('header', function ($q) use ($startDate, $endDate) {
-                $q->whereBetween('tanggal', [$startDate, $endDate]);
-            })
-            ->get();
-
-        $bebanGrouped = [];
-        $totalBeban = 0.00;
-
-        foreach ($bebanDetails as $d) {
-            $nom = $d->posisi === 'Debit' ? (float) $d->nominal : -(float) $d->nominal;
-            if (!isset($bebanGrouped[$d->kode_akun])) {
-                $bebanGrouped[$d->kode_akun] = [
-                    'kode_akun' => $d->kode_akun,
-                    'nama_akun' => $d->coa->nama_akun ?? 'Beban Operasional',
-                    'nominal' => 0.00
-                ];
-            }
-            $bebanGrouped[$d->kode_akun]['nominal'] += $nom;
-            $totalBeban += $nom;
-        }
-
-        $shuBersih = $totalPendapatan - $totalBeban;
+        $totalPendapatan = array_sum(array_column($pendapatan, 'nominal'));
+        $totalBeban = array_sum(array_column($beban, 'nominal'));
 
         return [
-            'pendapatan' => array_values($pendapatanGrouped),
+            'pendapatan' => $pendapatan,
             'total_pendapatan' => $totalPendapatan,
-            'beban' => array_values($bebanGrouped),
+            'beban' => $beban,
             'total_beban' => $totalBeban,
-            'shu_bersih' => $shuBersih,
+            'shu_bersih' => $totalPendapatan - $totalBeban,
             'start_date' => $startDate,
-            'end_date' => $endDate
+            'end_date' => $endDate,
         ];
+    }
+
+    /**
+     * Buku besar satu akun untuk rentang tanggal tertentu, lengkap dengan
+     * saldo awal dan saldo berjalan.
+     *
+     * @return array<string, mixed>
+     */
+    public function getLedger(Coa $account, string $startDate, string $endDate): array
+    {
+        $isDebitNormal = $account->saldo_normal === 'Debit';
+
+        $saldoAwalRow = JurnalDetail::query()
+            ->join('tb_jurnal_umum', 'tb_jurnal_umum.id_jurnal', '=', 'tb_jurnal_detail.id_jurnal')
+            ->where('tb_jurnal_detail.kode_akun', $account->kode_akun)
+            ->where('tb_jurnal_umum.tanggal', '<', $startDate)
+            ->selectRaw("SUM(CASE WHEN tb_jurnal_detail.posisi = 'Debit' THEN tb_jurnal_detail.nominal ELSE 0 END) AS total_debit,
+                SUM(CASE WHEN tb_jurnal_detail.posisi = 'Kredit' THEN tb_jurnal_detail.nominal ELSE 0 END) AS total_kredit")
+            ->first();
+
+        $saldoAwal = $isDebitNormal
+            ? (float) ($saldoAwalRow->total_debit ?? 0) - (float) ($saldoAwalRow->total_kredit ?? 0)
+            : (float) ($saldoAwalRow->total_kredit ?? 0) - (float) ($saldoAwalRow->total_debit ?? 0);
+
+        $mutasi = JurnalDetail::query()
+            ->with('header.creator')
+            ->join('tb_jurnal_umum', 'tb_jurnal_umum.id_jurnal', '=', 'tb_jurnal_detail.id_jurnal')
+            ->where('tb_jurnal_detail.kode_akun', $account->kode_akun)
+            ->whereBetween('tb_jurnal_umum.tanggal', [$startDate, self::endOfDay($endDate)])
+            ->orderBy('tb_jurnal_umum.tanggal')
+            ->orderBy('tb_jurnal_umum.id_jurnal')
+            ->orderBy('tb_jurnal_detail.id_detail')
+            ->select('tb_jurnal_detail.*')
+            ->get();
+
+        $running = $saldoAwal;
+        $totalDebit = 0.0;
+        $totalKredit = 0.0;
+        $entries = [];
+
+        foreach ($mutasi as $item) {
+            $debit = $item->posisi === 'Debit' ? (float) $item->nominal : 0.0;
+            $kredit = $item->posisi === 'Kredit' ? (float) $item->nominal : 0.0;
+            $totalDebit += $debit;
+            $totalKredit += $kredit;
+            $running += $isDebitNormal ? $debit - $kredit : $kredit - $debit;
+
+            $entries[] = [
+                'tanggal' => $item->header->tanggal,
+                'id_jurnal' => $item->id_jurnal,
+                'referensi' => $item->header->id_referensi ?? $item->id_jurnal,
+                'tipe' => $item->header->tipe_transaksi,
+                'keterangan' => $item->header->keterangan,
+                'dicatat_oleh' => $item->header->creator?->name ?? $item->header->created_by,
+                'debit' => $debit,
+                'kredit' => $kredit,
+                'saldo' => $running,
+            ];
+        }
+
+        return [
+            'account' => $account,
+            'saldo_awal' => $saldoAwal,
+            'total_debit' => $totalDebit,
+            'total_kredit' => $totalKredit,
+            'saldo_akhir' => $running,
+            'entries' => $entries,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+        ];
+    }
+
+    /**
+     * Batas akhir hari untuk kolom tanggal. Di MySQL kolomnya DATE, sedangkan
+     * SQLite menyimpan "Y-m-d 00:00:00"; perbandingan dengan "23:59:59"
+     * benar untuk keduanya dan tetap bisa memakai indeks.
+     */
+    public static function endOfDay(string $date): string
+    {
+        return substr($date, 0, 10).' 23:59:59';
+    }
+
+    public static function accountGroup(string $kodeAkun): string
+    {
+        return match (substr($kodeAkun, 0, 1)) {
+            '1' => 'Aset',
+            '2' => 'Kewajiban',
+            '3' => 'Ekuitas',
+            '4' => 'Pendapatan',
+            '5' => 'Beban',
+            default => 'Lainnya',
+        };
     }
 }

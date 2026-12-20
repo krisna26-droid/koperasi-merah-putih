@@ -25,12 +25,15 @@ class ActivityLogObserver
 
     public function deleted(Model $model): void
     {
-        $this->write($model, 'deleted', []);
+        // Soft delete pada transaksi = pembatalan, bukan penghapusan permanen.
+        $voided = method_exists($model, 'trashed') && $model->trashed();
+
+        $this->write($model, $voided ? 'voided' : 'deleted', $voided ? ['alasan: '.$model->getAttribute('delete_reason')] : []);
     }
 
     private function write(Model $model, string $action, array $fields): void
     {
-        if (!Schema::hasTable('activity_logs')) {
+        if (! Schema::hasTable('activity_logs')) {
             return;
         }
 

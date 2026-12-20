@@ -5,53 +5,38 @@ namespace App\Http\Controllers\Ketua;
 use App\Http\Controllers\Controller;
 use App\Models\Angsuran;
 use App\Models\Pinjaman;
+use App\Services\DashboardService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\View\View;
 
 class AngsuranController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, DashboardService $dashboard): View
     {
-        // 1. Data Statistik Angsuran
-        $angsuranHariIni = Angsuran::whereDate('created_at', now()->format('Y-m-d'))->count();
-        $totalTerkumpul = Angsuran::sum('total_bayar');
-        $outstanding = Pinjaman::where('status', 'Berjalan')->sum('sisa_tagihan');
-        $hariIni = today();
-        $pembayaranTerlambat = Pinjaman::where('status', 'Berjalan')
-            ->withCount('angsuran')
-            ->get()
-            ->filter(function (Pinjaman $pinjaman) use ($hariIni): bool {
-                $tanggalDasar = ($pinjaman->approved_at ?? $pinjaman->created_at)->copy();
-                $tanggalJatuhTempo = $tanggalDasar
-                    ->addMonthsNoOverflow(($pinjaman->angsuran_count ?? 0) + 1)
-                    ->startOfDay();
+        $request->validate(['search' => ['nullable', 'string', 'max:100']]);
 
-                return $tanggalJatuhTempo->lt($hariIni);
+        $angsuranList = Angsuran::query()
+            ->with(['anggota', 'pinjaman'])
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $search = $request->string('search')->toString();
+                $query->where(fn ($q) => $q
+                    ->where('id_angsuran', 'like', "%{$search}%")
+                    ->orWhere('id_pinjam', 'like', "%{$search}%")
+                    ->orWhereHas('anggota', fn ($a) => $a->where('nama', 'like', "%{$search}%")));
             })
-            ->count();
+            ->latest('created_at')
+            ->orderByDesc('id_angsuran')
+            ->paginate(15)
+            ->withQueryString();
 
-        // 2. Query Daftar Angsuran
-        $query = Angsuran::with(['anggota', 'pinjaman']);
+        $berjalan = $dashboard->runningLoansByDueDate();
 
-        if ($request->filled('search')) {
-            $search = $request->input('search');
-            $query->where(function ($q) use ($search) {
-                $q->where('id_angsuran', 'like', "%{$search}%")
-                  ->orWhere('id_pinjam', 'like', "%{$search}%")
-                  ->orWhereHas('anggota', function ($sq) use ($search) {
-                      $sq->where('nama', 'like', "%{$search}%");
-                  });
-            });
-        }
-
-        $angsuranList = $query->orderBy('created_at', 'desc')->paginate(10)->withQueryString();
-
-        return view('ketua.angsuran.index', compact(
-            'angsuranHariIni',
-            'totalTerkumpul',
-            'outstanding',
-            'pembayaranTerlambat',
-            'angsuranList'
-        ));
+        return view('ketua.angsuran.index', [
+            'angsuranList' => $angsuranList,
+            'angsuranHariIni' => Angsuran::query()->where('created_at', '>=', today())->count(),
+            'totalTerkumpul' => (float) Angsuran::query()->sum('total_bayar'),
+            'outstanding' => (float) Pinjaman::query()->where('status', 'Berjalan')->sum('sisa_tagihan'),
+            'terlambat' => $berjalan->filter(fn (Pinjaman $p) => $p->jatuh_tempo_berikutnya->lt(today()))->values(),
+        ]);
     }
 }

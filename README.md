@@ -1,66 +1,81 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Koperasi Merah Putih
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Sistem informasi simpan pinjam koperasi berbasis Laravel 11. Dua peran:
 
-## About Laravel
+- **Pengurus** (`peran = Admin`): mendaftarkan anggota, mencatat setoran simpanan, mengajukan pinjaman, menerima angsuran, membuat jurnal manual dan jurnal pembalik, mengelola master akun serta pengaturan bunga/denda.
+- **Ketua**: menyetujui atau menolak pinjaman, memantau seluruh data dan laporan, mengelola akun pengguna dan identitas koperasi.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+Setiap transaksi simpanan, pencairan pinjaman, dan angsuran otomatis dijurnal (double entry). Laporan tersedia sebagai halaman cetak dan unduhan Excel, CSV, serta PDF.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Koreksi transaksi
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Data keuangan tidak diubah atau dihapus diam-diam. Setiap koreksi wajib beralasan dan tercatat di jurnal pembalik serta log aktivitas; Ketua melihat ringkasannya di dashboard.
 
-## Learning Laravel
+| Data | Siapa | Cara koreksi |
+| --- | --- | --- |
+| Setoran simpanan | Pengurus | Ubah anggota/jenis/nominal (jurnal lama dibalik, jurnal baru diposting) atau batalkan |
+| Pengajuan pinjaman (belum diputuskan) | Pengurus | Ubah langsung atau batalkan |
+| Pinjaman yang sudah dicairkan | Ketua | Batalkan pencairan selama belum ada angsuran, lalu pengurus mengajukan ulang |
+| Angsuran | Pengurus | Batalkan angsuran terakhir sebuah pinjaman, lalu catat ulang |
+| Jurnal manual | Pengurus | Koreksi (dibalik lalu diganti) atau batalkan |
+| Anggota | Pengurus | Ubah data; hapus hanya bila belum pernah bertransaksi |
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+Transaksi yang dibatalkan memakai soft delete: tidak dihitung di saldo dan laporan, tetapi tetap bisa dilihat (filter "dibatalkan") dan notanya dicetak ulang dengan tanda DIBATALKAN.
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+## Kebutuhan
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+- PHP 8.2+ dengan ekstensi `pdo_mysql`, `zip`, `mbstring`, `iconv`
+- Composer 2
+- Node.js 18+ dan npm
+- MySQL 8 atau MariaDB 10.4+
 
-## Laravel Sponsors
+## Instalasi lokal
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+```bash
+composer install
+npm install
+cp .env.example .env          # Windows: copy .env.example .env
+php artisan key:generate
+# atur DB_DATABASE, DB_USERNAME, DB_PASSWORD di .env
+php artisan migrate --seed    # --seed mengisi akun, bagan akun, dan data demo
+npm run build                 # atau `npm run dev` saat pengembangan
+php artisan serve
+```
 
-### Premium Partners
+Akun dari seeder (kata sandi `password123`, segera ganti setelah masuk):
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+| Username | Peran |
+| --- | --- |
+| `ketua` | Ketua |
+| `pengurus`, `bendahara`, `admin` | Pengurus |
 
-## Contributing
+Tanpa seeder, buka `/register` sekali untuk membuat akun Ketua pertama. Setelah ada pengguna, pendaftaran mandiri tertutup dan akun baru dibuat Ketua di menu **Pengguna**.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Untuk database yang sudah berjalan cukup jalankan `php artisan migrate` (migrasi bersifat tambahan, data lama tidak dihapus).
 
-## Code of Conduct
+## Pengujian
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Test memakai SQLite in-memory (lihat `phpunit.xml`), sehingga tidak menyentuh database lokal.
 
-## Security Vulnerabilities
+```bash
+php artisan test
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Deploy produksi
 
-## License
+```bash
+composer install --no-dev --optimize-autoloader
+npm ci && npm run build
+php artisan migrate --force
+php artisan config:cache && php artisan route:cache && php artisan view:cache
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Pastikan di `.env` produksi: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL` sesuai domain HTTPS, `SESSION_SECURE_COOKIE=true`, dan konfigurasi `MAIL_*` bila fitur lupa kata sandi lewat email dipakai. Arahkan document root web server ke folder `public/`, dan pastikan `storage/` serta `bootstrap/cache/` dapat ditulis oleh web server.
+
+## Struktur penting
+
+- `app/Services`: logika bisnis (`SavingsService`, `LoanService`, `AccountingService`, `ReportService`, `DashboardService`, ekspor).
+- `app/Support/Navigation.php`: menu sidebar per peran.
+- `resources/views/components`: design system (layout, panel, stat, badge, modal, field, ikon SVG lokal).
+- `resources/views/akuntansi`, `resources/views/laporan`: halaman yang dipakai bersama Pengurus dan Ketua.
+- `lang/id`: pesan validasi dan autentikasi berbahasa Indonesia.

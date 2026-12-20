@@ -5,14 +5,19 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Simpanan extends Model
 {
     use HasFactory;
+    use SoftDeletes;
 
     protected $table = 'tb_simpanan';
+
     protected $primaryKey = 'id_simpanan';
+
     public $incrementing = false;
+
     protected $keyType = 'string';
 
     protected $fillable = [
@@ -28,6 +33,11 @@ class Simpanan extends Model
         'nominal' => 'decimal:2',
         'is_jurnaled' => 'boolean',
     ];
+
+    public function deleter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deleted_by', 'username');
+    }
 
     // Relationships
     public function anggota(): BelongsTo

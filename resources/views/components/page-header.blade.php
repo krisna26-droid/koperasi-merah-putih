@@ -1,30 +1,18 @@
-@props(['title', 'section' => null, 'printHidden' => false])
+@props(['title', 'description' => null, 'back' => null])
 
-<header class="{{ $printHidden ? 'no-print ' : '' }}bg-white border-b border-slate-100 px-6 py-3.5 lg:px-8 flex items-center justify-between gap-4 select-none font-sans">
+<div {{ $attributes->merge(['class' => 'mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between']) }}>
     <div class="min-w-0">
-        <div class="flex items-center gap-2 text-xs text-slate-400 truncate">
-            <span class="truncate">{{ $cooperativeSettings->name }}</span>
-            <span>&rsaquo;</span>
-            <span class="text-slate-600 font-medium truncate">{{ $section ?? $title }}</span>
-        </div>
-        <h2 class="mt-0.5 text-base font-bold text-slate-800">{{ $title }}</h2>
+        @if ($back)
+            <a href="{{ $back }}" class="mb-2 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800 no-print">
+                <x-icon name="arrow-left" class="h-4 w-4" /> Kembali
+            </a>
+        @endif
+        <h1 class="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{{ $title }}</h1>
+        @if ($description)
+            <p class="mt-1 max-w-3xl text-sm text-slate-500">{{ $description }}</p>
+        @endif
     </div>
-
-    @auth
-        <div class="flex shrink-0 items-center gap-3">
-            <div class="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800 ring-2 ring-emerald-50">
-                {{ strtoupper(substr(auth()->user()->name, 0, 2)) }}
-            </div>
-            <div class="hidden text-left sm:block">
-                <p class="text-xs font-bold leading-tight text-slate-800">{{ auth()->user()->name }}</p>
-                <p class="text-[10px] text-slate-400">{{ auth()->user()->peran === 'Ketua' ? 'Ketua Koperasi' : 'Pengurus' }}</p>
-            </div>
-            <form method="POST" action="{{ route('logout') }}">
-                @csrf
-                <button type="submit" class="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title="Keluar">
-                    <i class="fi fi-rr-sign-out-alt text-sm"></i>
-                </button>
-            </form>
-        </div>
-    @endauth
-</header>
+    @isset($actions)
+        <div class="flex shrink-0 flex-wrap items-center gap-2 no-print">{{ $actions }}</div>
+    @endisset
+</div>

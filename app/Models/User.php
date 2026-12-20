@@ -12,8 +12,11 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     protected $table = 'users';
+
     protected $primaryKey = 'username';
+
     public $incrementing = false;
+
     protected $keyType = 'string';
 
     protected $fillable = [
@@ -22,6 +25,11 @@ class User extends Authenticatable
         'email',
         'password',
         'peran',
+        'is_active',
+    ];
+
+    protected $attributes = [
+        'is_active' => true,
     ];
 
     protected $hidden = [
@@ -33,7 +41,29 @@ class User extends Authenticatable
     {
         return [
             'password' => 'hashed',
+            'is_active' => 'boolean',
         ];
+    }
+
+    public const ROLES = [
+        'Ketua' => 'Ketua Koperasi',
+        'Admin' => 'Pengurus',
+    ];
+
+    public function isKetua(): bool
+    {
+        return $this->peran === 'Ketua';
+    }
+
+    public function roleLabel(): string
+    {
+        return self::ROLES[$this->peran] ?? $this->peran;
+    }
+
+    /** Prefix nama route sesuai peran: "ketua" atau "pengurus". */
+    public function routePrefix(): string
+    {
+        return $this->isKetua() ? 'ketua' : 'pengurus';
     }
 
     // Relationships

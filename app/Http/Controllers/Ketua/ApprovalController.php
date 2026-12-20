@@ -4,44 +4,53 @@ namespace App\Http\Controllers\Ketua;
 
 use App\Http\Controllers\Controller;
 use App\Models\Pinjaman;
-use App\Services\LoanService;
+use App\Models\Simpanan;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\View\View;
-use Exception;
 
 class ApprovalController extends Controller
 {
-    protected LoanService $loanService;
-
-    public function __construct(LoanService $loanService)
-    {
-        $this->loanService = $loanService;
-    }
+    public function __construct(protected PinjamanController $pinjaman) {}
 
     public function index(): View
     {
-        $pengajuan = Pinjaman::with('anggota')->where('status', 'Pengajuan')->latest()->paginate(10);
-        return view('ketua.approval.index', compact('pengajuan'));
+        $pengajuan = Pinjaman::query()
+            ->with(['anggota', 'creator'])
+            ->where('status', 'Pengajuan')
+            ->oldest('created_at')
+            ->paginate(10);
+
+        $idAnggota = $pengajuan->getCollection()->pluck('id_anggota')->unique()->values();
+
+        // Konteks keputusan: total simpanan dan riwayat pinjaman tiap pemohon.
+        $simpanan = Simpanan::query()
+            ->whereIn('id_anggota', $idAnggota)
+            ->groupBy('id_anggota')
+            ->selectRaw('id_anggota, SUM(nominal) AS total')
+            ->pluck('total', 'id_anggota');
+
+        $riwayat = Pinjaman::query()
+            ->whereIn('id_anggota', $idAnggota)
+            ->whereIn('status', ['Lunas', 'Ditolak'])
+            ->groupBy('id_anggota', 'status')
+            ->selectRaw('id_anggota, status, COUNT(*) AS jumlah')
+            ->get()
+            ->groupBy('id_anggota');
+
+        return view('ketua.approval.index', [
+            'pengajuan' => $pengajuan,
+            'simpananAnggota' => $simpanan,
+            'riwayatAnggota' => $riwayat,
+        ]);
     }
 
-    public function approve(Request $request, string $id): RedirectResponse
+    public function approve(string $id): RedirectResponse
     {
-        try {
-            $this->loanService->processApproval($id, 'Approve');
-            return redirect()->back()->with('success', "Pinjaman [{$id}] berhasil disetujui & dicairkan.");
-        } catch (Exception $e) {
-            return back()->with('error', $e->getMessage());
-        }
+        return $this->pinjaman->approve($id);
     }
 
-    public function reject(Request $request, string $id): RedirectResponse
+    public function reject(string $id): RedirectResponse
     {
-        try {
-            $this->loanService->processApproval($id, 'Reject');
-            return redirect()->back()->with('success', "Pinjaman [{$id}] telah ditolak.");
-        } catch (Exception $e) {
-            return back()->with('error', $e->getMessage());
-        }
+        return $this->pinjaman->reject($id);
     }
 }

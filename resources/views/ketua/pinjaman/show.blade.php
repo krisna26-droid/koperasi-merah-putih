@@ -1,199 +1,133 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Detail Pinjaman - {{ $pinjaman->id_pinjam }}</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel='stylesheet' href='https://cdn-uicons.flaticon.com/2.1.0/uicons-regular-rounded/css/uicons-regular-rounded.css'>
-    <link rel='stylesheet' href='https://cdn-uicons.flaticon.com/2.1.0/uicons-solid-rounded/css/uicons-solid-rounded.css'>
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <style>
-        body { font-family: 'Plus Jakarta Sans', sans-serif; }
-    </style>
-</head>
-<body class="bg-slate-50/60 antialiased">
-    <div class="flex min-h-screen">
-        @include('layouts.sidebar-ketua')
+@php
+    use App\Support\Format;
+    $anggota = $pinjaman->anggota;
+    $dibayar = $pinjaman->angsuran->sum('total_bayar');
+    $progress = $pinjaman->tenor > 0 ? round($pinjaman->angsuran_count / $pinjaman->tenor * 100) : 0;
+@endphp
 
-        <div class="flex-1 flex flex-col min-w-0">
-            <!-- Navbar Header -->
-            <x-page-header title="Pinjaman" />
+<x-layouts.app :title="'Pinjaman '.$pinjaman->id_pinjam" :breadcrumbs="['Monitoring' => null, 'Pinjaman' => route('ketua.pinjaman.index'), $pinjaman->id_pinjam => null]">
+    <x-page-header :title="'Pinjaman '.$pinjaman->id_pinjam" :back="route('ketua.pinjaman.index')"
+                   :description="($anggota->nama ?? $pinjaman->id_anggota).' · diajukan '.Format::date($pinjaman->created_at, 'd F Y').' oleh '.($pinjaman->creator->name ?? $pinjaman->created_by ?? '-')">
+        <x-slot:actions>
+            <x-status-badge :status="$pinjaman->status" class="text-sm" />
+            <a href="{{ route('ketua.pinjaman.receipt', $pinjaman->id_pinjam) }}" target="_blank" rel="noopener" class="btn btn-secondary"><x-icon name="printer" class="h-4 w-4" /> Cetak bukti</a>
+        </x-slot:actions>
+    </x-page-header>
 
-            <main class="p-8 space-y-6">
-                <!-- Notifications -->
-                @if(session('success'))
-                    <div class="p-4 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold rounded-xl flex items-center space-x-2">
-                        <i class="fi fi-rr-check-circle text-base"></i>
-                        <span>{{ session('success') }}</span>
+    @if ($pinjaman->status === 'Pengajuan')
+        <div class="panel mb-6 flex flex-col gap-3 border-amber-300 bg-amber-50/60 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div>
+                <p class="font-medium text-slate-900">Pengajuan ini menunggu keputusan Anda.</p>
+                <p class="text-sm text-slate-600">Persetujuan mencatat pencairan {{ Format::rupiah($pinjaman->jumlah_pinjam) }} dari kas dan memulai jadwal angsuran.</p>
+            </div>
+            @include('partials.approval-actions', ['pinjaman' => $pinjaman])
+        </div>
+    @endif
+
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div class="space-y-6">
+            <x-stat-group>
+                <x-stat label="Pokok pinjaman" :value="Format::rupiah($pinjaman->jumlah_pinjam)" :hint="$pinjaman->tenor.' bulan · '.Format::percent($pinjaman->bunga_rate).' per bulan'" />
+                <x-stat label="Angsuran per bulan" :value="Format::rupiah($pinjaman->monthlyInstallment())" :hint="'Pokok '.Format::rupiah($pinjaman->pokok_per_bulan).' + bunga '.Format::rupiah($pinjaman->bunga_per_bulan)" />
+                <x-stat label="Sudah dibayar" :value="Format::rupiah($dibayar)" :hint="$pinjaman->angsuran_count.' dari '.$pinjaman->tenor.' angsuran'" />
+                <x-stat label="Sisa pokok" :value="Format::rupiah(in_array($pinjaman->status, ['Berjalan'], true) ? $pinjaman->sisa_tagihan : 0)" tone="brand" />
+            </x-stat-group>
+
+            <x-panel title="Jadwal angsuran" :subtitle="$pinjaman->approved_at ? 'Jatuh tempo dihitung bulanan sejak tanggal pencairan '.Format::date($pinjaman->approved_at, 'd F Y').'.' : 'Tanggal jatuh tempo ditetapkan setelah pinjaman disetujui.'" :padded="false">
+                @if (in_array($pinjaman->status, ['Berjalan', 'Lunas'], true))
+                    <div class="px-4 pt-4 sm:px-5">
+                        <div class="flex items-center justify-between text-xs text-slate-500"><span>Progres pembayaran</span><span>{{ $progress }}%</span></div>
+                        <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full bg-brand-600" style="width: {{ $progress }}%"></div></div>
                     </div>
                 @endif
-                @if(session('error'))
-                    <div class="p-4 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-xl flex items-center space-x-2">
-                        <i class="fi fi-rr-cross-circle text-base"></i>
-                        <span>{{ session('error') }}</span>
-                    </div>
-                @endif
+                <div class="table-wrap mt-2">
+                    <table class="data-table">
+                        <thead><tr><th class="text-right">Ke</th><th>Jatuh tempo</th><th class="text-right">Pokok</th><th class="text-right">Bunga</th><th class="text-right">Denda</th><th class="text-right">Sisa pokok</th><th>Status</th></tr></thead>
+                        <tbody>
+                            @foreach ($jadwal as $row)
+                                @php
+                                    $isLate = ! $row['angsuran'] && $pinjaman->status === 'Berjalan' && $row['jatuh_tempo']?->lt(today());
+                                @endphp
+                                <tr @class(['bg-rose-50/50' => $isLate])>
+                                    <td class="col-num">{{ $row['ke'] }}</td>
+                                    <td class="whitespace-nowrap">{{ $row['jatuh_tempo'] ? Format::date($row['jatuh_tempo']) : '–' }}</td>
+                                    <td class="col-num">{{ Format::rupiah($row['pokok']) }}</td>
+                                    <td class="col-num">{{ Format::rupiah($row['bunga']) }}</td>
+                                    <td class="col-num {{ $row['denda'] > 0 ? 'text-rose-700' : 'text-slate-400' }}">{{ $row['angsuran'] ? Format::rupiah($row['denda']) : '–' }}</td>
+                                    <td class="col-num">{{ Format::rupiah($row['sisa']) }}</td>
+                                    <td>
+                                        @if ($row['angsuran'])
+                                            <span class="badge badge-success">Dibayar {{ Format::date($row['angsuran']->created_at, 'd M') }}</span>
+                                        @elseif ($isLate)
+                                            <span class="badge badge-danger">Terlambat</span>
+                                        @elseif ($pinjaman->status === 'Berjalan')
+                                            <span class="badge badge-neutral">Belum jatuh tempo</span>
+                                        @else
+                                            <span class="text-slate-400">–</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </x-panel>
+        </div>
 
-                <!-- Back Link -->
-                <a href="{{ route('ketua.pinjaman.index') }}" class="inline-flex items-center space-x-2 text-xs font-semibold text-slate-500 hover:text-slate-800 transition">
-                    <i class="fi fi-rr-arrow-small-left text-base"></i>
-                    <span>Kembali ke pinjaman</span>
+        <div class="space-y-6">
+            <x-panel title="Anggota">
+                <a href="{{ route('ketua.anggota.show', $pinjaman->id_anggota) }}" class="flex items-center gap-3 hover:underline">
+                    <span class="flex h-10 w-10 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">{{ Format::initials($anggota->nama ?? '') }}</span>
+                    <span><span class="block font-medium text-slate-900">{{ $anggota->nama ?? '-' }}</span><span class="col-id">{{ $pinjaman->id_anggota }}</span></span>
                 </a>
+                <dl class="mt-4 space-y-3 text-sm">
+                    <div><dt class="text-xs text-slate-500">Status keanggotaan</dt><dd class="mt-0.5"><x-status-badge :status="$anggota->status ?? '-'" /></dd></div>
+                    <div><dt class="text-xs text-slate-500">Telepon</dt><dd class="mt-0.5">{{ $anggota->no_telepon ?? '-' }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">Alamat</dt><dd class="mt-0.5">{{ $anggota->alamat ?? '-' }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">Total simpanan</dt><dd class="mt-0.5 num font-medium">{{ Format::rupiah($totalSimpananAnggota) }}</dd></div>
+                </dl>
+            </x-panel>
 
-                <!-- Header Title & Status -->
-                <div class="flex items-center justify-between">
-                    <div>
-                        <h1 class="text-2xl font-extrabold text-slate-800 tracking-tight">Detail {{ $pinjaman->id_pinjam }}</h1>
-                        <p class="text-xs text-slate-500 mt-1">Informasi lengkap pengajuan dan status pinjaman.</p>
+            <x-panel title="Keputusan" x-data="{ target: null }">
+                @if ($pinjaman->approved_at)
+                    <p class="text-sm text-slate-700">{{ $pinjaman->status === 'Ditolak' ? 'Ditolak' : 'Disetujui' }} oleh <span class="font-medium">{{ $pinjaman->approver->name ?? $pinjaman->approved_by }}</span></p>
+                    <p class="text-xs text-slate-500">{{ Format::date($pinjaman->approved_at, 'd F Y H:i') }}</p>
+                @else
+                    <p class="text-sm text-slate-500">Belum diputuskan.</p>
+                @endif
+
+                @if ($pinjaman->status === 'Berjalan')
+                    <div class="mt-4 border-t border-slate-100 pt-4">
+                        @if ($pinjaman->angsuran_count === 0)
+                            <p class="text-xs text-slate-500">Pencairan keliru (salah anggota, nominal, atau tenor)? Batalkan selama belum ada angsuran, lalu pengurus mengajukan ulang.</p>
+                            <button type="button" class="btn btn-danger-outline btn-sm mt-2" @click="target = { id: @js($pinjaman->id_pinjam) }; $dispatch('open-modal', 'batal-pencairan')">
+                                <x-icon name="rotate-ccw" class="h-4 w-4" /> Batalkan pencairan
+                            </button>
+                        @else
+                            <p class="text-xs text-slate-500">Pencairan tidak dapat dibatalkan karena sudah ada {{ $pinjaman->angsuran_count }} angsuran. Pengurus perlu membatalkan angsurannya terlebih dahulu, mulai dari yang terakhir.</p>
+                        @endif
                     </div>
+                @endif
 
-                    @if($pinjaman->status === 'Pengajuan')
-                        <span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                            Menunggu Persetujuan
-                        </span>
-                    @elseif($pinjaman->status === 'Berjalan')
-                        <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            Aktif
-                        </span>
-                    @elseif($pinjaman->status === 'Lunas')
-                        <span class="px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                            Lunas
-                        </span>
-                    @else
-                        <span class="px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                            Ditolak
-                        </span>
-                    @endif
-                </div>
+                <x-reason-modal name="batal-pencairan" title="Batalkan pencairan" :action="route('ketua.pinjaman.cancel', '__ID__')" method="POST" confirm="Batalkan pencairan">
+                    <p>Pencairan <span class="font-medium text-slate-900">{{ $pinjaman->id_pinjam }}</span> sebesar {{ Format::rupiah($pinjaman->jumlah_pinjam) }} akan dibatalkan. Jurnal pencairan dibalik (kas kembali, piutang hapus) dan pinjaman ditandai dibatalkan.</p>
+                </x-reason-modal>
+            </x-panel>
 
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    <!-- Sisi Kiri: Anggota & Rincian Pinjaman (7 Cols) -->
-                    <div class="lg:col-span-7 space-y-6">
-                        <!-- Kartu Profil Peminjam -->
-                        <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4">
-                            <div class="flex items-center space-x-4">
-                                <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-extrabold text-sm">
-                                    {{ strtoupper(substr($pinjaman->anggota->nama ?? 'A', 0, 2)) }}
-                                </div>
-                                <div>
-                                    <p class="text-[11px] text-slate-400 font-semibold">Anggota peminjam</p>
-                                    <h3 class="text-base font-bold text-slate-800">{{ $pinjaman->anggota->nama }}</h3>
-                                    <p class="text-xs text-slate-400">{{ $pinjaman->id_anggota }} · Anggota aktif</p>
-                                </div>
-                            </div>
-
-                            <div class="grid grid-cols-2 gap-4 pt-4 border-t border-slate-100 text-xs">
-                                <div>
-                                    <p class="text-slate-400">Alamat</p>
-                                    <p class="font-bold text-slate-700 mt-0.5">{{ $pinjaman->anggota->alamat ?? 'Br. Buruan, Desa Buruan' }}</p>
-                                </div>
-                                <div>
-                                    <p class="text-slate-400">Nomor telepon</p>
-                                    <p class="font-bold text-slate-700 mt-0.5">{{ $pinjaman->anggota->no_telepon ?? '-' }}</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Informasi Pinjaman -->
-                        <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
-                            <h3 class="text-sm font-bold text-slate-800 mb-4">Informasi pinjaman</h3>
-                            <div class="grid grid-cols-3 gap-y-5 gap-x-4 text-xs">
-                                <div>
-                                    <p class="text-slate-400">Jumlah pinjaman</p>
-                                    <p class="text-base font-extrabold text-slate-800 mt-0.5">Rp {{ number_format($pinjaman->jumlah_pinjam, 0, ',', '.') }}</p>
-                                </div>
-                                <div>
-                                    <p class="text-slate-400">Bunga per bulan</p>
-                                    <p class="text-base font-extrabold text-slate-800 mt-0.5">{{ number_format((float) $pinjaman->bunga_rate, 2, ',', '.') }}% <span class="text-xs font-normal text-slate-500">per bulan (flat)</span></p>
-                                    <p class="text-xs text-slate-500">Rp {{ number_format($pinjaman->bunga_per_bulan, 0, ',', '.') }} per angsuran</p>
-                                </div>
-                                <div>
-                                    <p class="text-slate-400">Tenor</p>
-                                    <p class="text-base font-extrabold text-slate-800 mt-0.5">{{ $pinjaman->tenor }} <span class="text-xs font-normal text-slate-500">bulan</span></p>
-                                </div>
-                                <div>
-                                    <p class="text-slate-400">Angsuran per bulan</p>
-                                    <p class="text-base font-extrabold text-emerald-600 mt-0.5">Rp {{ number_format($pinjaman->pokok_per_bulan + $pinjaman->bunga_per_bulan, 0, ',', '.') }}</p>
-                                </div>
-                                <div>
-                                    <p class="text-slate-400">Total bunga selama tenor</p>
-                                    <p class="text-base font-extrabold text-slate-800 mt-0.5">Rp {{ number_format($pinjaman->bunga_per_bulan * $pinjaman->tenor, 0, ',', '.') }}</p>
-                                </div>
-                                <div>
-                                    <p class="text-slate-400">Tanggal pengajuan</p>
-                                    <p class="font-bold text-slate-700 mt-0.5">{{ $pinjaman->created_at->translatedFormat('d F Y') }}</p>
-                                </div>
-                                <div>
-                                    <p class="text-slate-400">Tujuan</p>
-                                    <p class="font-bold text-slate-700 mt-0.5">Modal usaha warung</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Sisi Kanan: Panel Persetujuan & Riwayat Pinjaman (5 Cols) -->
-                    <div class="lg:col-span-5 space-y-6">
-                        <!-- Panel Persetujuan -->
-                        <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
-                            <h3 class="text-sm font-bold text-slate-800">Panel persetujuan</h3>
-                            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
-                                Pastikan informasi peminjam dan kemampuan angsuran telah sesuai sebelum mengambil keputusan.
-                            </p>
-
-                            @if($pinjaman->status === 'Pengajuan')
-                                <div class="flex items-center space-x-3 mt-5">
-                                    <form action="{{ route('ketua.pinjaman.approve', $pinjaman->id_pinjam) }}" method="POST" class="flex-1">
-                                        @csrf
-                                        <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-xl shadow-sm transition flex items-center justify-center space-x-1.5">
-                                            <span>✓</span>
-                                            <span>Setujui</span>
-                                        </button>
-                                    </form>
-
-                                    <form action="{{ route('ketua.pinjaman.reject', $pinjaman->id_pinjam) }}" method="POST" class="flex-1">
-                                        @csrf
-                                        <button type="submit" class="w-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold py-2.5 rounded-xl transition flex items-center justify-center space-x-1.5">
-                                            <span>✕</span>
-                                            <span>Tolak</span>
-                                        </button>
-                                    </form>
-                                </div>
-                            @else
-                                <div class="mt-4 p-3 bg-slate-50 rounded-xl text-center text-xs text-slate-500 font-medium">
-                                    Keputusan telah diambil (Status: <strong class="text-slate-800">{{ $pinjaman->status }}</strong>)
-                                </div>
-                            @endif
-                        </div>
-
-                        <!-- Riwayat Pinjaman Anggota Terkait -->
-                        <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
-                            <h3 class="text-sm font-bold text-slate-800 mb-4">Riwayat pinjaman</h3>
-                            <div class="space-y-3 text-xs">
-                                @forelse($riwayatPinjaman as $rp)
-                                    <div class="p-3 bg-slate-50 rounded-xl flex items-center justify-between">
-                                        <div>
-                                            <p class="font-bold text-slate-800">{{ $rp->id_pinjam }}</p>
-                                            <p class="text-[11px] text-slate-400 mt-0.5">{{ $rp->created_at->translatedFormat('d F Y') }}</p>
-                                        </div>
-                                        <div class="text-right">
-                                            <p class="font-extrabold text-slate-800">Rp {{ number_format($rp->jumlah_pinjam, 0, ',', '.') }}</p>
-                                            <span class="text-[10px] font-bold {{ $rp->status === 'Pengajuan' ? 'text-amber-600' : ($rp->status === 'Berjalan' ? 'text-emerald-600' : 'text-blue-600') }}">
-                                                {{ $rp->status === 'Pengajuan' ? 'Menunggu Persetujuan' : ($rp->status === 'Berjalan' ? 'Aktif' : $rp->status) }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                @empty
-                                    <p class="text-slate-400 text-center py-2">Belum ada riwayat pinjaman.</p>
-                                @endforelse
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </main>
+            <x-panel title="Pinjaman lain anggota ini" :padded="false">
+                <ul class="divide-y divide-slate-100">
+                    @forelse ($riwayatPinjaman as $rp)
+                        <li>
+                            <a href="{{ route('ketua.pinjaman.show', $rp->id_pinjam) }}" class="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-slate-50 sm:px-5">
+                                <span><span class="col-id">{{ $rp->id_pinjam }}</span><span class="block text-xs text-slate-500">{{ Format::rupiah($rp->jumlah_pinjam) }} · {{ Format::date($rp->created_at) }}</span></span>
+                                <x-status-badge :status="$rp->status" />
+                            </a>
+                        </li>
+                    @empty
+                        <li class="px-4 py-3 text-sm text-slate-500 sm:px-5">Ini pinjaman pertama anggota.</li>
+                    @endforelse
+                </ul>
+            </x-panel>
         </div>
     </div>
-</body>
-</html>
+</x-layouts.app>

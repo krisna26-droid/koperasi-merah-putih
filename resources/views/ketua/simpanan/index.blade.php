@@ -1,221 +1,52 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pemantauan Simpanan - {{ $cooperativeSettings->name ?? 'Koperasi Merah Putih' }}</title>
-    <!-- Fonts & Icons -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel='stylesheet' href='https://cdn-uicons.flaticon.com/2.1.0/uicons-regular-rounded/css/uicons-regular-rounded.css'>
-    <link rel='stylesheet' href='https://cdn-uicons.flaticon.com/2.1.0/uicons-solid-rounded/css/uicons-solid-rounded.css'>
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <style>
-        body { font-family: 'Plus Jakarta Sans', sans-serif; }
-    </style>
-</head>
-<body class="bg-slate-50/60 antialiased">
-    <div class="flex min-h-screen">
-        @include('layouts.sidebar-ketua')
+@php use App\Support\Format; @endphp
 
-        <div class="flex-1 flex flex-col min-w-0">
-            <!-- Navbar Header -->
-            <x-page-header title="Simpanan" />
+<x-layouts.app title="Simpanan" :breadcrumbs="['Monitoring' => null, 'Simpanan' => null]">
+    <x-page-header title="Simpanan anggota" description="Pemantauan seluruh setoran yang dicatat pengurus.">
+        <x-slot:actions><x-export-buttons report="simpanan" :print="false" /></x-slot:actions>
+    </x-page-header>
 
-            <main class="p-8 space-y-6">
-                <!-- Notifications -->
-                @if(session('success'))
-                    <div class="p-4 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold rounded-xl flex items-center space-x-2">
-                        <i class="fi fi-rr-check-circle text-base"></i>
-                        <span>{{ session('success') }}</span>
-                    </div>
-                @endif
+    <x-stat-group class="mb-6">
+        <x-stat label="Total simpanan" :value="Format::rupiah($totalSimpanan)" tone="brand" />
+        @foreach (array_keys(\App\Services\SavingsService::ACCOUNTS) as $jenis)
+            <x-stat :label="'Simpanan '.strtolower($jenis)" :value="Format::rupiah($perJenis[$jenis] ?? 0)"
+                    :hint="$totalSimpanan > 0 ? number_format(($perJenis[$jenis] ?? 0) / $totalSimpanan * 100, 1, ',', '.').'% dari total' : null" />
+        @endforeach
+    </x-stat-group>
 
-                <!-- Title & Button Trigger Modal -->
-                <div class="flex items-center justify-between">
-                    <div>
-                        <h1 class="text-2xl font-extrabold text-slate-800 tracking-tight">Pemantauan Simpanan</h1>
-                        <p class="text-xs text-slate-500 mt-1">Tinjau simpanan pokok, wajib, dan sukarela anggota.</p>
-                    </div>
-
-                </div>
-
-                <!-- 4 Stat Cards -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <!-- Total Simpanan -->
-                    <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                        <div class="flex justify-between items-start">
-                            <div>
-                                <p class="text-xs font-semibold text-slate-400">Total simpanan</p>
-                                <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    Rp {{ number_format($totalSimpanan, 0, ',', '.') }}
-                                </h3>
-                            </div>
-                            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                                <i class="fi fi-rr-envelope text-lg"></i>
-                            </div>
-                        </div>
-                        <div class="mt-4 flex items-center text-[11px] font-semibold text-emerald-600">
-                            <span>↗ 12,5%</span>
-                            <span class="text-slate-400 font-normal ml-1">dari bulan lalu</span>
-                        </div>
-                    </div>
-
-                    <!-- Simpanan Pokok -->
-                    <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                        <div class="flex justify-between items-start">
-                            <div>
-                                <p class="text-xs font-semibold text-slate-400">Simpanan pokok</p>
-                                <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    Rp {{ number_format($simpananPokok, 0, ',', '.') }}
-                                </h3>
-                            </div>
-                            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                                <i class="fi fi-rr-bank text-lg"></i>
-                            </div>
-                        </div>
-                        <div class="mt-4 flex items-center text-[11px] font-semibold text-emerald-600">
-                            <span>↗ 4,2%</span>
-                            <span class="text-slate-400 font-normal ml-1">dari bulan lalu</span>
-                        </div>
-                    </div>
-
-                    <!-- Simpanan Wajib -->
-                    <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                        <div class="flex justify-between items-start">
-                            <div>
-                                <p class="text-xs font-semibold text-slate-400">Simpanan wajib</p>
-                                <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    Rp {{ number_format($simpananWajib, 0, ',', '.') }}
-                                </h3>
-                            </div>
-                            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                                <i class="fi fi-rr-usd-circle text-lg"></i>
-                            </div>
-                        </div>
-                        <div class="mt-4 flex items-center text-[11px] font-semibold text-emerald-600">
-                            <span>↗ 8,2%</span>
-                            <span class="text-slate-400 font-normal ml-1">dari bulan lalu</span>
-                        </div>
-                    </div>
-
-                    <!-- Simpanan Sukarela -->
-                    <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                        <div class="flex justify-between items-start">
-                            <div>
-                                <p class="text-xs font-semibold text-slate-400">Simpanan sukarela</p>
-                                <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    Rp {{ number_format($simpananSukarela, 0, ',', '.') }}
-                                </h3>
-                            </div>
-                            <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
-                                <i class="fi fi-rr-sparkles text-lg"></i>
-                            </div>
-                        </div>
-                        <div class="mt-4 flex items-center text-[11px] font-semibold text-emerald-600">
-                            <span>↗ 16,4%</span>
-                            <span class="text-slate-400 font-normal ml-1">dari bulan lalu</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Table Card Container -->
-                <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-                    <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-                        <form method="GET" action="{{ route('ketua.simpanan.index') }}" class="flex-1 w-full flex items-center gap-2">
-                            <div class="relative flex-1">
-                                <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                                    <i class="fi fi-rr-search text-xs flex items-center"></i>
-                                </div>
-                                <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari anggota atau nomor transaksi..." class="w-full pl-9 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition placeholder:text-slate-400">
-                            </div>
-                            <button type="submit" class="px-3.5 py-2 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold rounded-xl transition flex items-center space-x-2 shadow-sm">
-                                <i class="fi fi-rr-filter text-xs text-slate-400"></i>
-                                <span>Filter</span>
-                            </button>
-                        </form>
-                        <x-export-buttons report="simpanan" />
-                    </div>
-
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse">
-                            <thead>
-                                <tr class="border-b border-slate-100 bg-slate-50/50 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                                    <th class="py-3.5 px-6">Tanggal</th>
-                                    <th class="py-3.5 px-6">No. Transaksi</th>
-                                    <th class="py-3.5 px-6">Anggota</th>
-                                    <th class="py-3.5 px-6 text-center">Jenis</th>
-                                    <th class="py-3.5 px-6">Jumlah</th>
-                                    <th class="py-3.5 px-6 text-center">Status</th>
-                                    <th class="py-3.5 px-6">Petugas</th>
-                                    <th class="py-3.5 px-6 text-center">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100 text-xs">
-                                @forelse($simpananList as $item)
-                                    <tr class="hover:bg-slate-50/60 transition">
-                                        <td class="py-4 px-6 text-slate-600 font-medium">
-                                            {{ $item->created_at->translatedFormat('d F Y') }}
-                                        </td>
-                                        <td class="py-4 px-6 font-semibold text-slate-700">
-                                            {{ $item->id_simpanan }}
-                                        </td>
-                                        <td class="py-4 px-6 font-bold text-slate-800">
-                                            {{ $item->anggota->nama ?? '-' }}
-                                        </td>
-                                        <td class="py-4 px-6 text-center">
-                                            @if($item->jenis_simpanan === 'Wajib')
-                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                                    Wajib
-                                                </span>
-                                            @elseif($item->jenis_simpanan === 'Pokok')
-                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                                    Pokok
-                                                </span>
-                                            @else
-                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                                    Sukarela
-                                                </span>
-                                            @endif
-                                        </td>
-                                        <td class="py-4 px-6 font-bold text-slate-800">
-                                            Rp {{ number_format($item->nominal, 0, ',', '.') }}
-                                        </td>
-                                        <td class="py-4 px-6 text-center">
-                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                                Selesai
-                                            </span>
-                                        </td>
-                                        <td class="py-4 px-6 text-slate-600">
-                                            {{ $item->created_by }}
-                                        </td>
-                                        <td class="py-4 px-6 text-center">
-                                            <button type="button" class="text-slate-400 hover:text-slate-600">
-                                                •••
-                                            </button>
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="8" class="py-8 text-center text-slate-400">
-                                            Tidak ada riwayat transaksi simpanan.
-                                        </td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-
-                    @if($simpananList->hasPages())
-                        <div class="p-4 border-t border-slate-100 bg-white">
-                            {{ $simpananList->links() }}
-                        </div>
-                    @endif
-                </div>
-            </main>
+    <x-panel :padded="false">
+        <div class="border-b border-slate-200 px-4 py-3 sm:px-5">
+            <x-search-filter placeholder="No. setoran, ID atau nama anggota">
+                <select name="jenis" class="form-control sm:w-40" aria-label="Jenis simpanan">
+                    <option value="">Semua jenis</option>
+                    @foreach (array_keys(\App\Services\SavingsService::ACCOUNTS) as $jenis)
+                        <option value="{{ $jenis }}" @selected(request('jenis') === $jenis)>{{ $jenis }}</option>
+                    @endforeach
+                </select>
+            </x-search-filter>
         </div>
-    </div>
 
-</body>
-</html>
+        @if ($simpananList->isEmpty())
+            <x-empty-state icon="wallet" title="Tidak ada setoran" />
+        @else
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Tanggal</th><th>No. setoran</th><th>Anggota</th><th>Jenis</th><th>Dicatat oleh</th><th class="text-right">Nominal</th><th><span class="sr-only">Aksi</span></th></tr></thead>
+                    <tbody>
+                        @foreach ($simpananList as $item)
+                            <tr>
+                                <td class="whitespace-nowrap">{{ Format::date($item->created_at, 'd M Y H:i') }}</td>
+                                <td class="col-id">{{ $item->id_simpanan }}</td>
+                                <td><a href="{{ route('ketua.anggota.show', $item->id_anggota) }}" class="font-medium text-slate-900 hover:underline">{{ $item->anggota->nama ?? '-' }}</a><p class="col-id">{{ $item->id_anggota }}</p></td>
+                                <td><x-status-badge :status="$item->jenis_simpanan" /></td>
+                                <td class="text-slate-500">{{ $item->creator->name ?? $item->created_by ?? '-' }}</td>
+                                <td class="col-num font-medium text-slate-900">{{ Format::rupiah($item->nominal) }}</td>
+                                <td class="text-right"><a href="{{ route('ketua.simpanan.receipt', $item->id_simpanan) }}" target="_blank" rel="noopener" class="btn-icon" title="Cetak nota"><x-icon name="printer" class="h-4 w-4" /><span class="sr-only">Cetak nota</span></a></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <div class="border-t border-slate-200 px-4 py-3 sm:px-5">{{ $simpananList->links() }}</div>
+        @endif
+    </x-panel>
+</x-layouts.app>

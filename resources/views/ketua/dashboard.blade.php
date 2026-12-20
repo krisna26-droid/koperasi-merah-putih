@@ -1,277 +1,113 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard Ketua - {{ $cooperativeSettings->name ?? 'Koperasi Merah Putih' }}</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel='stylesheet' href='https://cdn-uicons.flaticon.com/2.1.0/uicons-regular-rounded/css/uicons-regular-rounded.css'>
-    <link rel='stylesheet' href='https://cdn-uicons.flaticon.com/2.1.0/uicons-solid-rounded/css/uicons-solid-rounded.css'>
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <style>
-        body { font-family: 'Plus Jakarta Sans', sans-serif; }
-    </style>
-</head>
-<body class="bg-slate-50/60 antialiased">
-    <div class="flex min-h-screen">
-        @include('layouts.sidebar-ketua')
+@php
+    use App\Support\Format;
+    $jam = now()->hour;
+    $salam = $jam < 11 ? 'Selamat pagi' : ($jam < 15 ? 'Selamat siang' : ($jam < 18 ? 'Selamat sore' : 'Selamat malam'));
+    $lancar = max(0, $portfolio['pinjaman_berjalan'] - $terlambat->count());
+@endphp
 
-        <div class="flex-1 flex flex-col min-w-0">
-            @include('layouts.navbar-ketua')
+<x-layouts.app title="Dashboard" :breadcrumbs="['Dashboard' => null]">
+    <x-page-header :title="$salam.', '.(auth()->user()->name ?? auth()->user()->username)" description="Pantau kesehatan simpan pinjam dan putuskan pengajuan pinjaman.">
+        <x-slot:actions>
+            <a href="{{ route('ketua.laporan.index') }}" class="btn btn-secondary"><x-icon name="file-text" class="h-4 w-4" /> Pusat laporan</a>
+        </x-slot:actions>
+    </x-page-header>
 
-            <main class="p-8 space-y-6">
-                <!-- Header Greeting -->
-                <div class="flex items-center justify-between">
-                    <div>
-                        <span class="text-[11px] font-bold text-emerald-600 uppercase tracking-wider">
-                            {{ strtoupper(\Carbon\Carbon::now()->translatedFormat('l, d F Y')) }}
-                        </span>
-                        <h1 class="text-2xl font-extrabold text-slate-800 tracking-tight mt-0.5">
-                            Selamat datang, {{ Auth::user()->name }}
-                        </h1>
-                        <p class="text-xs text-slate-500 mt-1">Pantau kesehatan koperasi dan persetujuan yang membutuhkan perhatian.</p>
-                    </div>
-
-                    <div class="flex items-center space-x-2 bg-white px-3.5 py-2 rounded-xl border border-slate-200/80 shadow-sm text-xs font-semibold text-slate-700">
-                        <i class="fi fi-rr-calendar text-slate-400 text-sm flex items-center"></i>
-                        <span>{{ \Carbon\Carbon::now()->translatedFormat('d F Y') }}</span>
-                    </div>
-                </div>
-
-                <!-- 4 Top Stat Cards (Dinamis Nilai & Tren MoM) -->
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-                    <!-- Total Anggota -->
-                    <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                        <div class="flex justify-between items-start">
-                            <div>
-                                <p class="text-xs font-semibold text-slate-400">Total anggota</p>
-                                <h3 class="text-2xl font-extrabold text-slate-800 mt-1">{{ number_format($totalAnggota) }}</h3>
-                            </div>
-                            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                                <i class="fi fi-rr-users text-lg"></i>
-                            </div>
+    @if ($menungguPersetujuan->isNotEmpty())
+        <x-panel :title="'Menunggu keputusan Anda ('.$portfolio['pengajuan_menunggu'].')'" subtitle="Diurutkan dari pengajuan paling lama." :padded="false" class="mb-6 border-amber-300 ring-1 ring-amber-200">
+            <x-slot:actions>
+                <a href="{{ route('ketua.approval.index') }}" class="link text-sm">Lihat semua</a>
+            </x-slot:actions>
+            <ul class="divide-y divide-slate-100">
+                @foreach ($menungguPersetujuan as $item)
+                    <li class="flex flex-col gap-3 px-4 py-3 sm:px-5 lg:flex-row lg:items-center">
+                        <div class="min-w-0 flex-1">
+                            <p class="font-medium text-slate-900">{{ $item->anggota->nama ?? $item->id_anggota }}
+                                <span class="ml-1 font-mono text-xs font-normal text-slate-500">{{ $item->id_pinjam }}</span></p>
+                            <p class="text-sm text-slate-500">Diajukan {{ $item->created_at?->diffForHumans() }}</p>
                         </div>
-                        <div class="mt-4 flex items-center text-[11px] font-semibold {{ $trenAnggota['is_up'] ? 'text-emerald-600' : 'text-rose-600' }}">
-                            <span>{{ $trenAnggota['label'] }}</span>
-                            <span class="text-slate-400 font-normal ml-1">dari bulan lalu</span>
+                        <dl class="grid grid-cols-3 gap-4 text-sm lg:w-[26rem]">
+                            <div><dt class="text-xs text-slate-500">Pokok</dt><dd class="num font-medium text-slate-900">{{ Format::rupiah($item->jumlah_pinjam) }}</dd></div>
+                            <div><dt class="text-xs text-slate-500">Tenor · bunga</dt><dd class="num">{{ $item->tenor }} bln · {{ Format::percent($item->bunga_rate) }}</dd></div>
+                            <div><dt class="text-xs text-slate-500">Angsuran/bln</dt><dd class="num">{{ Format::rupiah($item->monthlyInstallment()) }}</dd></div>
+                        </dl>
+                        <div class="flex items-center gap-2">
+                            <a href="{{ route('ketua.pinjaman.show', $item->id_pinjam) }}" class="btn btn-ghost btn-sm">Detail</a>
+                            @include('partials.approval-actions', ['pinjaman' => $item, 'size' => 'sm'])
                         </div>
-                    </div>
-
-                    <!-- Total Simpanan -->
-                    <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                        <div class="flex justify-between items-start">
-                            <div>
-                                <p class="text-xs font-semibold text-slate-400">Total simpanan</p>
-                                <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    Rp {{ number_format($totalSimpanan, 0, ',', '.') }}
-                                </h3>
-                            </div>
-                            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                                <i class="fi fi-rr-envelope text-lg"></i>
-                            </div>
-                        </div>
-                        <div class="mt-4 flex items-center text-[11px] font-semibold {{ $trenSimpanan['is_up'] ? 'text-emerald-600' : 'text-rose-600' }}">
-                            <span>{{ $trenSimpanan['label'] }}</span>
-                            <span class="text-slate-400 font-normal ml-1">dari bulan lalu</span>
-                        </div>
-                    </div>
-
-                    <!-- Total Pinjaman -->
-                    <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                        <div class="flex justify-between items-start">
-                            <div>
-                                <p class="text-xs font-semibold text-slate-400">Total pinjaman</p>
-                                <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    Rp {{ number_format($totalPinjaman, 0, ',', '.') }}
-                                </h3>
-                            </div>
-                            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                                <i class="fi fi-rr-usd-circle text-lg"></i>
-                            </div>
-                        </div>
-                        <div class="mt-4 flex items-center text-[11px] font-semibold {{ $trenPinjaman['is_up'] ? 'text-emerald-600' : 'text-rose-600' }}">
-                            <span>{{ $trenPinjaman['label'] }}</span>
-                            <span class="text-slate-400 font-normal ml-1">dari bulan lalu</span>
-                        </div>
-                    </div>
-
-                    <!-- Total Angsuran -->
-                    <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                        <div class="flex justify-between items-start">
-                            <div>
-                                <p class="text-xs font-semibold text-slate-400">Total angsuran</p>
-                                <h3 class="text-2xl font-extrabold text-slate-800 mt-1">
-                                    Rp {{ number_format($totalAngsuran, 0, ',', '.') }}
-                                </h3>
-                            </div>
-                            <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
-                                <i class="fi fi-rr-receipt text-lg"></i>
-                            </div>
-                        </div>
-                        <div class="mt-4 flex items-center text-[11px] font-semibold {{ $trenAngsuran['is_up'] ? 'text-emerald-600' : 'text-rose-600' }}">
-                            <span>{{ $trenAngsuran['label'] }}</span>
-                            <span class="text-slate-400 font-normal ml-1">dari bulan lalu</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Middle Section: Menunggu Persetujuan & Grafik Dinamis -->
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    <!-- Sisi Kiri: Menunggu Persetujuan -->
-                    <div class="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                        <div>
-                            <div class="flex items-center justify-between">
-                                <div>
-                                    <h3 class="text-sm font-bold text-slate-800">Menunggu persetujuan</h3>
-                                    <p class="text-xs text-slate-400 mt-0.5">Pengajuan pinjaman yang membutuhkan keputusan Anda</p>
-                                </div>
-                                <span class="bg-amber-50 text-amber-700 text-[11px] font-bold px-2.5 py-1 rounded-full border border-amber-200/60">
-                                    {{ $menungguPersetujuan->count() }} pengajuan
-                                </span>
-                            </div>
-
-                            <div class="mt-6 space-y-4">
-                                @forelse($menungguPersetujuan as $pengajuan)
-                                    <div class="flex items-center justify-between p-4 rounded-xl bg-slate-50/50 border border-slate-100">
-                                        <div class="flex items-center space-x-3.5">
-                                            <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xs">
-                                                {{ strtoupper(substr($pengajuan->anggota->nama, 0, 2)) }}
-                                            </div>
-                                            <div>
-                                                <h4 class="text-xs font-bold text-slate-800">{{ $pengajuan->anggota->nama }}</h4>
-                                                <p class="text-[11px] text-slate-400">{{ $pengajuan->id_pinjam }} · {{ $pengajuan->created_at->translatedFormat('d F Y') }}</p>
-                                                <p class="text-[11px] text-slate-500 font-medium mt-0.5">Modal usaha · tenor {{ $pengajuan->tenor }} bulan</p>
-                                            </div>
-                                        </div>
-                                        <div class="text-right">
-                                            <p class="text-sm font-extrabold text-slate-800">Rp {{ number_format($pengajuan->jumlah_pinjam, 0, ',', '.') }}</p>
-                                            <div class="flex items-center space-x-2 mt-2">
-                                                <form action="{{ route('ketua.pinjaman.approve', $pengajuan->id_pinjam) }}" method="POST">
-                                                    @csrf
-                                                    <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-3 py-1 rounded-lg shadow-sm transition">
-                                                        ✓ Setujui
-                                                    </button>
-                                                </form>
-                                                <form action="{{ route('ketua.pinjaman.reject', $pengajuan->id_pinjam) }}" method="POST">
-                                                    @csrf
-                                                    <button type="submit" class="bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold px-3 py-1 rounded-lg transition">
-                                                        ✕ Tolak
-                                                    </button>
-                                                </form>
-                                                <a href="{{ route('ketua.pinjaman.show', $pengajuan->id_pinjam) }}" class="text-[11px] font-semibold text-slate-400 hover:text-slate-600 px-1">Detail</a>
-                                            </div>
-                                        </div>
-                                    </div>
-                                @empty
-                                    <div class="p-8 text-center text-xs text-slate-400 bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
-                                        Tidak ada permohonan pinjaman baru yang menunggu persetujuan.
-                                    </div>
-                                @endforelse
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Sisi Kanan: Grafik Batang 6 Bulan Dinamis -->
-                    <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                        <div>
-                            <div class="flex items-center justify-between">
-                                <div>
-                                    <h3 class="text-sm font-bold text-slate-800">Ringkasan keuangan</h3>
-                                    <p class="text-xs text-slate-400 mt-0.5">Performa 6 bulan terakhir</p>
-                                </div>
-                            </div>
-
-                            <div class="flex items-center space-x-4 mt-4 text-[11px] font-semibold text-slate-500">
-                                <div class="flex items-center space-x-1.5">
-                                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                                    <span>Simpanan Masuk</span>
-                                </div>
-                            </div>
-
-                            <!-- Bar Chart CSS Dinamis Proporsional -->
-                            <div class="mt-6 space-y-2">
-                                <div class="flex items-end justify-between h-40 pt-4 border-b border-slate-100 px-2 gap-2">
-                                    @foreach($chartData as $cd)
-                                        <div class="w-full flex flex-col items-center group relative h-full justify-end">
-                                            <!-- Tooltip Nilai -->
-                                            <div class="absolute -top-7 opacity-0 group-hover:opacity-100 transition-opacity bg-slate-800 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow pointer-events-none whitespace-nowrap z-20">
-                                                Rp {{ number_format($cd['simpanan'], 0, ',', '.') }}
-                                            </div>
-                                            <div class="w-full bg-emerald-400 hover:bg-emerald-500 rounded-t transition-all duration-300"
-                                                 style="height: {{ $cd['height_simpanan'] }}%;"></div>
-                                        </div>
-                                    @endforeach
-                                </div>
-                                <div class="flex justify-between text-[11px] text-slate-400 font-semibold px-2">
-                                    @foreach($chartData as $cd)
-                                        <span>{{ $cd['label'] }}</span>
-                                    @endforeach
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Bottom Section: Transaksi & Akses Cepat -->
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    <div class="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
-                        <div class="flex items-center justify-between mb-4">
-                            <div>
-                                <h3 class="text-sm font-bold text-slate-800">Transaksi terbaru</h3>
-                                <p class="text-xs text-slate-400 mt-0.5">Aktivitas operasional terkini</p>
-                            </div>
-                        </div>
-
-                        <div class="space-y-3">
-                            @forelse($transaksiTerbaru as $tx)
-                                <div class="flex items-center justify-between py-2.5 border-b border-slate-50 last:border-none">
-                                    <div class="flex items-center space-x-3">
-                                        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                                            <i class="fi fi-rr-envelope text-sm"></i>
-                                        </div>
-                                        <div>
-                                            <h4 class="text-xs font-bold text-slate-800">{{ $tx->anggota->nama ?? 'Anggota' }}</h4>
-                                            <p class="text-[11px] text-slate-400">{{ $tx->jenis_simpanan }} · {{ $tx->id_simpanan }}</p>
-                                        </div>
-                                    </div>
-                                    <div class="text-right">
-                                        <p class="text-xs font-extrabold"><x-signed-money :value="$tx->nominal" show-sign /></p>
-                                        <span class="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">Selesai</span>
-                                    </div>
-                                </div>
-                            @empty
-                                <p class="text-xs text-slate-400 py-4 text-center">Belum ada riwayat transaksi.</p>
-                            @endforelse
-                        </div>
-                    </div>
-
-                    <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                        <div>
-                            <h3 class="text-sm font-bold text-slate-800">Akses cepat</h3>
-                            <p class="text-xs text-slate-400 mt-0.5">Mulai pekerjaan yang sering digunakan</p>
-
-                            <div class="grid grid-cols-2 gap-3 mt-4">
-                                <a href="{{ route('ketua.pinjaman.index') }}" class="p-4 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-slate-100/60 transition block text-left">
-                                    <div class="w-8 h-8 rounded-lg bg-white border border-slate-200/60 text-slate-600 flex items-center justify-center mb-3">
-                                        <i class="fi fi-rr-checkbox text-sm"></i>
-                                    </div>
-                                    <p class="text-xs font-bold text-slate-800">Review pinjaman</p>
-                                </a>
-
-                                <a href="{{ route('ketua.anggota.index') }}" class="p-4 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-slate-100/60 transition block text-left">
-                                    <div class="w-8 h-8 rounded-lg bg-white border border-slate-200/60 text-slate-600 flex items-center justify-center mb-3">
-                                        <i class="fi fi-rr-users text-sm"></i>
-                                    </div>
-                                    <p class="text-xs font-bold text-slate-800">Lihat anggota</p>
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </main>
+                    </li>
+                @endforeach
+            </ul>
+        </x-panel>
+    @else
+        <div class="mb-6 flex items-center gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            <x-icon name="check-circle" class="h-4 w-4 text-emerald-600" /> Tidak ada pengajuan pinjaman yang menunggu keputusan.
         </div>
+    @endif
+
+    <x-stat-group class="mb-6">
+        <x-stat label="Saldo simpanan anggota" icon="wallet" :value="Format::rupiah($portfolio['saldo_simpanan'])" :href="route('ketua.simpanan.index')" />
+        <x-stat label="Sisa pokok pinjaman" icon="banknote" :value="Format::rupiah($portfolio['outstanding'])" :hint="$portfolio['pinjaman_berjalan'].' pinjaman berjalan'" :href="route('ketua.pinjaman.index', ['status' => 'Berjalan'])" />
+        <x-stat label="SHU tahun berjalan" icon="chart" :value="Format::rupiah($shu['shu_bersih'])" :tone="$shu['shu_bersih'] < 0 ? 'danger' : 'brand'"
+                :hint="'Pendapatan '.Format::rupiah($shu['total_pendapatan']).' · beban '.Format::rupiah($shu['total_beban'])" :href="route('ketua.laba-rugi')" />
+        <x-stat label="Anggota aktif" icon="users" :value="number_format($portfolio['anggota_aktif'], 0, ',', '.')" :hint="'+'.$portfolio['anggota_baru_bulan_ini'].' bulan ini · '.$portfolio['anggota_total'].' terdaftar'" :href="route('ketua.anggota.index')" />
+    </x-stat-group>
+
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <x-panel title="Arus kas enam bulan" class="xl:col-span-2">
+            @include('partials.cashflow-chart', ['cashflow' => $cashflow])
+        </x-panel>
+
+        <x-panel title="Kualitas pinjaman" subtitle="Status pinjaman berjalan terhadap jadwal angsuran." :padded="false">
+            <div class="px-4 py-4 sm:px-5">
+                @php $total = max(1, $portfolio['pinjaman_berjalan']); @endphp
+                <div class="flex h-2.5 overflow-hidden rounded-full bg-slate-100" role="img" aria-label="{{ $lancar }} lancar, {{ $terlambat->count() }} terlambat">
+                    <div class="bg-brand-600" style="width: {{ round($lancar / $total * 100, 1) }}%"></div>
+                    <div class="bg-rose-500" style="width: {{ round($terlambat->count() / $total * 100, 1) }}%"></div>
+                </div>
+                <dl class="mt-4 grid grid-cols-3 gap-3 text-sm">
+                    <div><dt class="flex items-center gap-1.5 text-xs text-slate-500"><span class="h-2 w-2 rounded-full bg-brand-600"></span>Lancar</dt><dd class="mt-0.5 text-lg font-semibold num">{{ $lancar }}</dd></div>
+                    <div><dt class="flex items-center gap-1.5 text-xs text-slate-500"><span class="h-2 w-2 rounded-full bg-rose-500"></span>Terlambat</dt><dd class="mt-0.5 text-lg font-semibold num text-rose-700">{{ $terlambat->count() }}</dd></div>
+                    <div><dt class="flex items-center gap-1.5 text-xs text-slate-500"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Lunas</dt><dd class="mt-0.5 text-lg font-semibold num">{{ $portfolio['pinjaman_lunas'] }}</dd></div>
+                </dl>
+            </div>
+            <div class="border-t border-slate-100 px-4 py-3 sm:px-5">
+                <p class="text-sm font-medium text-slate-900">Angsuran terlambat</p>
+                <ul class="mt-2 space-y-2">
+                    @forelse ($terlambat->take(5) as $item)
+                        <li class="flex items-center justify-between gap-3 text-sm">
+                            <a href="{{ route('ketua.pinjaman.show', $item->id_pinjam) }}" class="min-w-0 hover:underline">
+                                <p class="truncate text-slate-700">{{ $item->anggota?->nama }}</p>
+                                <p class="col-id">{{ $item->id_pinjam }}</p>
+                            </a>
+                            <span class="shrink-0 text-xs font-medium text-rose-700">{{ (int) $item->jatuh_tempo_berikutnya->diffInDays(today()) }} hari</span>
+                        </li>
+                    @empty
+                        <li class="text-sm text-slate-500">Semua pinjaman berjalan sesuai jadwal.</li>
+                    @endforelse
+                </ul>
+            </div>
+        </x-panel>
     </div>
-</body>
-</html>
+
+    <div class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
+        <x-panel title="Transaksi terbaru" :padded="false" class="xl:col-span-2">
+            @include('partials.recent-transactions', ['rows' => $transaksiTerbaru])
+        </x-panel>
+
+        <x-panel title="Koreksi transaksi" :subtitle="$jumlahKoreksi30Hari.' koreksi dalam 30 hari terakhir'" :padded="false">
+            <ul class="divide-y divide-slate-100">
+                @forelse ($koreksiTerbaru as $item)
+                    <li class="px-4 py-3 sm:px-5">
+                        <p class="text-sm text-slate-800">{{ \Illuminate\Support\Str::limit($item->keterangan, 110) }}</p>
+                        <p class="mt-0.5 text-xs text-slate-500">{{ $item->creator->name ?? $item->created_by ?? 'sistem' }} · {{ $item->created_at?->translatedFormat('d M Y H:i') }}</p>
+                    </li>
+                @empty
+                    <li class="px-4 py-3 text-sm text-slate-500 sm:px-5">Belum ada koreksi atau pembatalan transaksi.</li>
+                @endforelse
+            </ul>
+            <x-slot:footer>
+                <a href="{{ route('ketua.laporan.jurnal', ['tipe' => 'Reversal']) }}" class="link inline-flex items-center gap-1 text-sm">Semua jurnal pembalik <x-icon name="arrow-right" class="h-4 w-4" /></a>
+            </x-slot:footer>
+        </x-panel>
+    </div>
+</x-layouts.app>

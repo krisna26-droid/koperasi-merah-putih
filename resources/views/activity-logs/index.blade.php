@@ -1,71 +1,72 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Log Aktivitas - {{ $cooperativeSettings->name ?? 'Koperasi Merah Putih' }}</title>
-    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.1.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-</head>
-<body class="bg-slate-50/60 antialiased">
-    <div class="flex min-h-screen">
-        @if(auth()->user()->peran === 'Ketua')
-            @include('layouts.sidebar-ketua')
-        @else
-            @include('layouts.sidebar-pengurus')
-        @endif
+@php
+    $actions = [
+        'created' => ['Menambahkan', 'badge-success'],
+        'updated' => ['Mengubah', 'badge-brand'],
+        'deleted' => ['Menghapus', 'badge-danger'],
+        'voided' => ['Membatalkan', 'badge-danger'],
+        'printed' => ['Mencetak', 'badge-neutral'],
+        'exported' => ['Mengekspor', 'badge-info'],
+    ];
+    $subjects = [
+        'Anggota' => 'Anggota', 'Simpanan' => 'Simpanan', 'Pinjaman' => 'Pinjaman', 'Angsuran' => 'Angsuran',
+        'JurnalUmum' => 'Jurnal', 'JurnalDetail' => 'Baris jurnal', 'User' => 'Pengguna', 'CooperativeSetting' => 'Pengaturan koperasi',
+    ];
+@endphp
 
-        <div class="flex min-w-0 flex-1 flex-col">
-            <x-page-header title="Log Aktivitas" section="Audit" />
-            <main class="min-w-0 flex-1 space-y-6 p-6 md:p-8">
-                <p class="text-sm text-slate-500">Riwayat penambahan dan perubahan data, termasuk transaksi keuangan.</p>
+<x-layouts.app title="Log aktivitas" :breadcrumbs="['Laporan' => null, 'Log aktivitas' => null]">
+    <x-page-header title="Log aktivitas" description="Jejak audit setiap penambahan, perubahan, pencetakan, dan ekspor data. Log tidak dapat diubah dari aplikasi." />
 
-            <form method="GET" class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
-                <label class="text-xs font-semibold text-slate-600">Cari pengguna atau data
-                    <input name="search" value="{{ request('search') }}" class="mt-1 block rounded-lg border border-slate-200 px-3 py-2 font-normal" placeholder="Nama, ID transaksi...">
-                </label>
-                <label class="text-xs font-semibold text-slate-600">Dari
-                    <input type="date" name="start_date" value="{{ request('start_date') }}" class="mt-1 block rounded-lg border border-slate-200 px-3 py-2 font-normal">
-                </label>
-                <label class="text-xs font-semibold text-slate-600">Sampai
-                    <input type="date" name="end_date" value="{{ request('end_date') }}" class="mt-1 block rounded-lg border border-slate-200 px-3 py-2 font-normal">
-                </label>
-                <button class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white">Terapkan</button>
-            </form>
-
-            <div class="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs">
-                        <thead class="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
-                            <tr>
-                                <th class="px-4 py-3">Waktu</th>
-                                <th class="px-4 py-3">Pengguna</th>
-                                <th class="px-4 py-3">Aktivitas</th>
-                                <th class="px-4 py-3">Data terkait</th>
-                                <th class="px-4 py-3">Kolom berubah</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            @forelse($logs as $log)
-                                <tr>
-                                    <td class="whitespace-nowrap px-4 py-3 text-slate-500">{{ $log->created_at?->format('d-m-Y H:i:s') }}</td>
-                                    <td class="px-4 py-3 font-semibold text-slate-800">{{ $log->actor_name ?: $log->actor_username ?: 'Tidak tercatat' }}
-                                        @if($log->actor_username)<span class="block text-[10px] font-normal text-slate-400">{{ $log->actor_username }}</span>@endif
-                                    </td>
-                                    <td class="px-4 py-3 text-slate-700">{{ ['created' => 'Menambahkan', 'updated' => 'Mengubah', 'deleted' => 'Menghapus', 'printed' => 'Mencetak / mengunduh PDF', 'exported' => 'Mengekspor data'][$log->action] ?? $log->action }}</td>
-                                    <td class="px-4 py-3 text-slate-700">{{ $log->subject_type }} <span class="font-mono text-slate-500">{{ $log->subject_id }}</span></td>
-                                    <td class="px-4 py-3 text-slate-500">{{ $log->changed_fields ? collect($log->changed_fields)->map(fn ($value, $key) => is_int($key) ? $value : "$key: $value")->implode(', ') : '—' }}</td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="5" class="px-4 py-10 text-center text-slate-400">Belum ada aktivitas yang tercatat.</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-                <div class="border-t border-slate-100 p-4">{{ $logs->links() }}</div>
+    <x-panel :padded="false">
+        <x-filter-form :active="request()->hasAny(['search', 'start_date', 'end_date'])" class="border-b border-slate-200">
+        <div class="grid w-full grid-cols-1 gap-3 px-4 pb-3 sm:grid-cols-2 sm:px-5 lg:grid-cols-[minmax(0,1fr)_170px_170px_auto] lg:items-end lg:pt-3">
+            <div>
+                <label for="search" class="form-label">Cari</label>
+                <input id="search" type="search" name="search" value="{{ request('search') }}" placeholder="Pengguna, jenis data, atau nomor dokumen" class="form-control">
             </div>
-            </main>
+            <div>
+                <label for="start_date" class="form-label">Dari</label>
+                <input id="start_date" type="date" name="start_date" value="{{ request('start_date') }}" class="form-control">
+            </div>
+            <div>
+                <label for="end_date" class="form-label">Sampai</label>
+                <input id="end_date" type="date" name="end_date" value="{{ request('end_date') }}" class="form-control">
+            </div>
+            <div class="flex gap-2">
+                <button type="submit" class="btn btn-secondary">Terapkan</button>
+                @if (request()->hasAny(['search', 'start_date', 'end_date']))<a href="{{ url()->current() }}" class="btn btn-ghost">Reset</a>@endif
+            </div>
         </div>
-    </div>
-</body>
-</html>
+        </x-filter-form>
+
+        @if ($logs->isEmpty())
+            <x-empty-state icon="history" title="Belum ada aktivitas" description="Aktivitas pengguna akan tercatat otomatis di sini." />
+        @else
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Waktu</th><th>Pengguna</th><th>Aktivitas</th><th>Data</th><th>Kolom</th></tr></thead>
+                    <tbody>
+                        @foreach ($logs as $log)
+                            @php [$actionLabel, $actionTone] = $actions[$log->action] ?? [$log->action, 'badge-neutral']; @endphp
+                            <tr>
+                                <td class="whitespace-nowrap text-slate-500">{{ $log->created_at?->translatedFormat('d M Y, H:i:s') }}</td>
+                                <td>
+                                    <p class="font-medium text-slate-900">{{ $log->actor_name ?: $log->actor_username ?: 'Tidak tercatat' }}</p>
+                                    @if ($log->actor_username)<p class="col-id">{{ $log->actor_username }}</p>@endif
+                                </td>
+                                <td><span class="badge {{ $actionTone }}">{{ $actionLabel }}</span></td>
+                                <td>
+                                    <p class="text-slate-800">{{ $subjects[$log->subject_type] ?? $log->subject_type }}</p>
+                                    <p class="col-id">{{ $log->subject_id }}</p>
+                                </td>
+                                <td class="max-w-md text-xs text-slate-500">
+                                    {{ $log->changed_fields ? collect($log->changed_fields)->map(fn ($value, $key) => is_int($key) ? $value : $key.': '.(is_scalar($value) ? $value : json_encode($value)))->implode(', ') : '–' }}
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <div class="border-t border-slate-200 px-4 py-3 sm:px-5">{{ $logs->links() }}</div>
+        @endif
+    </x-panel>
+</x-layouts.app>

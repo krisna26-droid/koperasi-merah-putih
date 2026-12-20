@@ -14,6 +14,7 @@ class AccountingReportTest extends TestCase
     use RefreshDatabase;
 
     protected User $adminUser;
+
     protected User $ketuaUser;
 
     protected function setUp(): void
@@ -22,6 +23,9 @@ class AccountingReportTest extends TestCase
 
         Coa::create(['kode_akun' => '101', 'nama_akun' => 'Kas', 'saldo_normal' => 'Debit']);
         Coa::create(['kode_akun' => '201', 'nama_akun' => 'Simpanan Pokok', 'saldo_normal' => 'Kredit']);
+        Coa::create(['kode_akun' => '301', 'nama_akun' => 'Simpanan Pokok', 'saldo_normal' => 'Kredit']);
+        Coa::create(['kode_akun' => '302', 'nama_akun' => 'Simpanan Wajib', 'saldo_normal' => 'Kredit']);
+        Coa::create(['kode_akun' => '303', 'nama_akun' => 'Simpanan Sukarela', 'saldo_normal' => 'Kredit']);
 
         $this->adminUser = User::create([
             'username' => 'admin_rpt',

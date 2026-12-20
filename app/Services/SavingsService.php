@@ -4,74 +4,60 @@ namespace App\Services;
 
 use App\Models\Anggota;
 use App\Models\Simpanan;
+use App\Support\DocumentNumber;
+use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Exception;
 
 class SavingsService
 {
-    protected AccountingService $accountingService;
+    /** Akun kredit untuk setiap jenis simpanan. */
+    public const ACCOUNTS = [
+        'Pokok' => '301',
+        'Wajib' => '302',
+        'Sukarela' => '303',
+    ];
 
-    public function __construct(AccountingService $accountingService)
-    {
-        $this->accountingService = $accountingService;
-    }
+    public function __construct(protected AccountingService $accountingService) {}
 
     /**
-     * Memproses setoran simpanan dan otomatis memicu pencatatan jurnal
+     * Memproses setoran simpanan dan mencatat jurnalnya (Kas debit, Simpanan kredit).
      */
     public function processDeposit(string $idAnggota, string $jenisSimpanan, float $nominal): Simpanan
     {
+        if (! array_key_exists($jenisSimpanan, self::ACCOUNTS)) {
+            throw new Exception('Jenis simpanan tidak valid.');
+        }
+
+        if ($nominal <= 0) {
+            throw new Exception('Nominal setoran harus lebih besar dari 0.');
+        }
+
         return DB::transaction(function () use ($idAnggota, $jenisSimpanan, $nominal) {
-            // 1. Validasi Anggota
-            $anggota = Anggota::findOrFail($idAnggota);
+            $anggota = Anggota::query()->findOrFail($idAnggota);
+
             if ($anggota->status !== 'Aktif') {
                 throw new Exception("Transaksi ditolak: Anggota [{$idAnggota}] tidak berstatus Aktif!");
             }
 
-            if ($nominal <= 0) {
-                throw new Exception("Nominal setoran harus lebih besar dari 0!");
-            }
-
-            // 2. Generate ID Simpanan Unik (SMP-YYYYMMDD-XXXX)
-            $datePrefix = date('Ymd');
-            $lastRecord = Simpanan::where('id_simpanan', 'LIKE', "SMP-{$datePrefix}-%")
-                ->orderBy('id_simpanan', 'desc')
-                ->first();
-
-            $nextSequence = $lastRecord ? ((int) substr($lastRecord->id_simpanan, -4)) + 1 : 1;
-            $idSimpanan = sprintf("SMP-%s-%04d", $datePrefix, $nextSequence);
-
-            // 3. Simpan Record Simpanan
             $simpanan = Simpanan::create([
-                'id_simpanan' => $idSimpanan,
+                'id_simpanan' => DocumentNumber::next(Simpanan::class, 'id_simpanan', 'SMP'),
                 'id_anggota' => $idAnggota,
                 'jenis_simpanan' => $jenisSimpanan,
                 'nominal' => $nominal,
                 'is_jurnaled' => false,
-                'created_by' => Auth::check() ? Auth::user()->username : 'system',
+                'created_by' => Auth::user()?->username,
             ]);
 
-            // 4. Pos Akun Kredit (Simpanan Pokok: 301 / Wajib: 302 / Sukarela: 303 atau 201/202/203 sesuai CoA Anda)
-            $kodeAkunKredit = match ($jenisSimpanan) {
-                'Pokok' => '301',
-                'Wajib' => '302',
-                'Sukarela' => '303',
-                default => throw new Exception("Jenis simpanan tidak valid!"),
-            };
-
-            // 5. Eksekusi Jurnal: Kas (101) Debit, Simpanan Kredit
-            $journalDetails = [
-                ['kode_akun' => '101', 'posisi' => 'Debit', 'nominal' => $nominal],
-                ['kode_akun' => $kodeAkunKredit, 'posisi' => 'Kredit', 'nominal' => $nominal],
-            ];
-
             $this->accountingService->createJournalEntry(
-                now()->format('Y-m-d'),
+                now()->toDateString(),
                 $simpanan->id_simpanan,
                 'Simpanan',
                 "Setoran Simpanan {$jenisSimpanan} a.n {$anggota->nama} ({$anggota->id_anggota})",
-                $journalDetails
+                [
+                    ['kode_akun' => '101', 'posisi' => 'Debit', 'nominal' => $nominal],
+                    ['kode_akun' => self::ACCOUNTS[$jenisSimpanan], 'posisi' => 'Kredit', 'nominal' => $nominal],
+                ]
             );
 
             $simpanan->update(['is_jurnaled' => true]);

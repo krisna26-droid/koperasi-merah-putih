@@ -12,8 +12,11 @@ class Anggota extends Model
     use HasFactory;
 
     protected $table = 'tb_anggota';
+
     protected $primaryKey = 'id_anggota';
+
     public $incrementing = false;
+
     protected $keyType = 'string';
 
     protected $fillable = [
@@ -28,6 +31,10 @@ class Anggota extends Model
         'status',
         'created_by',
     ];
+
+    public const STATUSES = ['Aktif', 'Cuti'];
+
+    public const GENDERS = ['Laki-laki', 'Perempuan'];
 
     // Relationships
     public function creator(): BelongsTo

@@ -14,7 +14,9 @@ class ControllerActionTest extends TestCase
     use RefreshDatabase;
 
     protected User $adminUser;
+
     protected User $ketuaUser;
+
     protected Anggota $anggota;
 
     protected function setUp(): void
@@ -24,6 +26,9 @@ class ControllerActionTest extends TestCase
         Coa::create(['kode_akun' => '101', 'nama_akun' => 'Kas', 'saldo_normal' => 'Debit']);
         Coa::create(['kode_akun' => '103', 'nama_akun' => 'Piutang Pinjaman', 'saldo_normal' => 'Debit']);
         Coa::create(['kode_akun' => '201', 'nama_akun' => 'Simpanan Pokok', 'saldo_normal' => 'Kredit']);
+        Coa::create(['kode_akun' => '301', 'nama_akun' => 'Simpanan Pokok', 'saldo_normal' => 'Kredit']);
+        Coa::create(['kode_akun' => '302', 'nama_akun' => 'Simpanan Wajib', 'saldo_normal' => 'Kredit']);
+        Coa::create(['kode_akun' => '303', 'nama_akun' => 'Simpanan Sukarela', 'saldo_normal' => 'Kredit']);
         Coa::create(['kode_akun' => '401', 'nama_akun' => 'Pendapatan Bunga', 'saldo_normal' => 'Kredit']);
 
         $this->adminUser = User::create([
@@ -71,7 +76,7 @@ class ControllerActionTest extends TestCase
             'id_anggota' => 'A-001',
             'jumlah_pinjam' => 1000000,
             'tenor' => 10,
-        ]);
+        ])->assertSessionHasNoErrors();
 
         $pinjaman = Pinjaman::first();
 

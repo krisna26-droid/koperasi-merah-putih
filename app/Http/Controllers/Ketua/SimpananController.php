@@ -3,49 +3,46 @@
 namespace App\Http\Controllers\Ketua;
 
 use App\Http\Controllers\Controller;
-use App\Models\Anggota;
 use App\Models\Simpanan;
+use App\Services\SavingsService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 class SimpananController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request): View
     {
-        // 1. Data Statistik Simpanan
-        $totalSimpanan = Simpanan::sum('nominal');
-        $simpananPokok = Simpanan::where('jenis_simpanan', 'Pokok')->sum('nominal');
-        $simpananWajib = Simpanan::where('jenis_simpanan', 'Wajib')->sum('nominal');
-        $simpananSukarela = Simpanan::where('jenis_simpanan', 'Sukarela')->sum('nominal');
+        $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'jenis' => ['nullable', Rule::in(array_keys(SavingsService::ACCOUNTS))],
+        ]);
 
-        // 2. Query Transaksi Simpanan
-        $query = Simpanan::with('anggota');
+        $simpananList = Simpanan::query()
+            ->with(['anggota', 'creator'])
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $search = $request->string('search')->toString();
+                $query->where(fn ($q) => $q
+                    ->where('id_simpanan', 'like', "%{$search}%")
+                    ->orWhere('id_anggota', 'like', "%{$search}%")
+                    ->orWhereHas('anggota', fn ($a) => $a->where('nama', 'like', "%{$search}%")));
+            })
+            ->when($request->filled('jenis'), fn ($q) => $q->where('jenis_simpanan', $request->input('jenis')))
+            ->latest('created_at')
+            ->orderByDesc('id_simpanan')
+            ->paginate(15)
+            ->withQueryString();
 
-        if ($request->filled('search')) {
-            $search = $request->input('search');
-            $query->where(function ($q) use ($search) {
-                $q->where('id_simpanan', 'like', "%{$search}%")
-                  ->orWhere('id_anggota', 'like', "%{$search}%")
-                  ->orWhereHas('anggota', function ($sq) use ($search) {
-                      $sq->where('nama', 'like', "%{$search}%");
-                  });
-            });
-        }
+        $perJenis = Simpanan::query()
+            ->selectRaw('jenis_simpanan, SUM(nominal) AS total')
+            ->groupBy('jenis_simpanan')
+            ->pluck('total', 'jenis_simpanan')
+            ->map(fn ($v) => (float) $v);
 
-        if ($request->filled('jenis')) {
-            $query->where('jenis_simpanan', $request->input('jenis'));
-        }
-
-        $simpananList = $query->orderBy('created_at', 'desc')->paginate(10)->withQueryString();
-        $anggotaList = Anggota::where('status', 'Aktif')->orderBy('nama', 'asc')->get();
-
-        return view('ketua.simpanan.index', compact(
-            'totalSimpanan',
-            'simpananPokok',
-            'simpananWajib',
-            'simpananSukarela',
-            'simpananList',
-            'anggotaList'
-        ));
+        return view('ketua.simpanan.index', [
+            'simpananList' => $simpananList,
+            'perJenis' => $perJenis,
+            'totalSimpanan' => (float) $perJenis->sum(),
+        ]);
     }
-
 }
